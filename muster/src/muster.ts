@@ -53,8 +53,11 @@ async function main(argv: string[]): Promise<number> {
     }
     case "stop":
       return emit(stopVerb(name, env));
-    case "clean":
-      return emit(cleanVerb(name, env));
+    case "clean": {
+      if (args[1] === undefined) return emit(cleanVerb(name, env));
+      if (args[1] !== "--repo" || args[2] === undefined || args.length > 3) return usage();
+      return emit(cleanVerb(name, env, args[2]));
+    }
   }
   return usage();
 }

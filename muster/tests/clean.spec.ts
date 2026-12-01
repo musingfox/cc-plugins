@@ -40,6 +40,17 @@ function commit(dir: string, msg: string): string {
   return gitIn(dir, ["rev-parse", "HEAD"]);
 }
 
+function fileCommit(dir: string, path: string, msg: string): string {
+  writeFileSync(join(dir, path), `${msg}\n`);
+  gitIn(dir, ["add", path]);
+  gitIn(dir, ["commit", "-q", "-m", msg]);
+  return gitIn(dir, ["rev-parse", "HEAD"]);
+}
+
+function branchExists(short: string): boolean {
+  return git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${short}`]).ok;
+}
+
 function deadPid(): number {
   const proc = Bun.spawnSync(["true"]);
   return proc.pid;
@@ -76,7 +87,7 @@ describe("CleanCommand", () => {
     const r = cleanVerb("a1", env);
     expect(r.exitCode).toBe(0);
     expect(r.stderr).toBe("");
-    expect(r.stdout).toBe(`removed ${p.runDir} base=${baseSha} head=${head}\n`);
+    expect(r.stdout.split("\n")[0]).toBe(`removed ${p.runDir} base=${baseSha} head=${head}`);
     expect(existsSync(p.runDir)).toBe(false);
   });
 
@@ -162,7 +173,7 @@ describe("CleanCommand", () => {
     const { p, head, baseSha } = makeBranchRun("a1", { phase: "exited" }, true);
     const r = cleanVerb("a1", env);
     expect(r.exitCode).toBe(0);
-    expect(r.stdout).toBe(`removed ${p.runDir} base=${baseSha} head=${head}\n`);
+    expect(r.stdout.split("\n")[0]).toBe(`removed ${p.runDir} base=${baseSha} head=${head}`);
     expect(existsSync(p.runDir)).toBe(false);
   });
 
@@ -256,6 +267,92 @@ describe("CleanCommand", () => {
     const p = makeRun("a1", { phase: "exited", fetchError: null });
     expect(cleanVerb("a1", env).exitCode).toBe(0);
     expect(existsSync(p.runDir)).toBe(false);
+  });
+
+  test("K5: a run whose commits were cherry-picked onto the base gets its branch deleted, and clean says so", () => {
+    const { p, baseSha } = makeBranchRun("a1", { phase: "exited" }, true);
+    gitIn(p.worktree, ["reset", "-q", "--hard", baseSha]);
+    const first = fileCommit(p.worktree, "a.txt", "work a");
+    const second = fileCommit(p.worktree, "b.txt", "work b");
+    gitIn(repo, ["fetch", "-q", p.worktree, "+refs/heads/muster/a1:refs/heads/muster/a1"]);
+    fileCommit(repo, "main.txt", "main moved on");
+    gitIn(repo, ["cherry-pick", first, second]);
+    const r = cleanVerb("a1", env);
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout.split("\n")[1]).toBe(`deleted branch muster/a1 (was ${second}): every commit is in main`);
+    expect(branchExists("muster/a1")).toBe(false);
+  });
+
+  test("K5: a run rebased onto the base gets its branch deleted", () => {
+    const { p, baseSha } = makeBranchRun("a1", { phase: "exited" }, true);
+    gitIn(p.worktree, ["reset", "-q", "--hard", baseSha]);
+    fileCommit(p.worktree, "a.txt", "work a");
+    gitIn(repo, ["fetch", "-q", p.worktree, "+refs/heads/muster/a1:refs/heads/muster/a1"]);
+    fileCommit(repo, "main.txt", "main moved on");
+    gitIn(repo, ["switch", "-q", "-c", "landing", "muster/a1"]);
+    gitIn(repo, ["rebase", "-q", "main"]);
+    gitIn(repo, ["switch", "-q", "main"]);
+    gitIn(repo, ["merge", "-q", "--ff-only", "landing"]);
+    const r = cleanVerb("a1", env);
+    expect(r.stdout).toContain("deleted branch muster/a1");
+    expect(branchExists("muster/a1")).toBe(false);
+  });
+
+  test("K5: a run with a commit not in the base keeps its branch and names that commit", () => {
+    const { p, baseSha } = makeBranchRun("a1", { phase: "exited" }, true);
+    gitIn(p.worktree, ["reset", "-q", "--hard", baseSha]);
+    const landed = fileCommit(p.worktree, "a.txt", "work a");
+    const left = fileCommit(p.worktree, "b.txt", "work b");
+    gitIn(repo, ["fetch", "-q", p.worktree, "+refs/heads/muster/a1:refs/heads/muster/a1"]);
+    gitIn(repo, ["cherry-pick", landed]);
+    const r = cleanVerb("a1", env);
+    expect(r.exitCode).toBe(0);
+    expect(existsSync(p.runDir)).toBe(false);
+    const lines = r.stdout.trimEnd().split("\n");
+    expect(lines[1]).toBe("kept branch muster/a1: 1 commit(s) not in main:");
+    expect(lines.slice(2)).toEqual([`  ${left} work b`]);
+    expect(gitIn(repo, ["rev-parse", "refs/heads/muster/a1"])).toBe(left);
+  });
+
+  test("K5: a branch checked out in the repository is kept even when it has nothing to land", () => {
+    makeBranchRun("a1", { phase: "exited" }, true);
+    gitIn(repo, ["switch", "-q", "muster/a1"]);
+    const r = cleanVerb("a1", env);
+    expect(r.stdout).toContain("kept branch muster/a1: it is checked out");
+    expect(branchExists("muster/a1")).toBe(true);
+  });
+
+  test("K5: a branch checked out in a linked worktree is kept", () => {
+    makeBranchRun("a1", { phase: "exited" }, true);
+    gitIn(repo, ["worktree", "add", "-q", join(home, "linked"), "muster/a1"]);
+    const r = cleanVerb("a1", env);
+    expect(r.stdout).toContain("kept branch muster/a1: it is checked out");
+    expect(branchExists("muster/a1")).toBe(true);
+  });
+
+  test("K5: clean NAME --repo after the run directory is gone deletes a branch that has since landed", () => {
+    const { p, baseSha } = makeBranchRun("a1", { phase: "exited" }, true);
+    gitIn(p.worktree, ["reset", "-q", "--hard", baseSha]);
+    const work = fileCommit(p.worktree, "a.txt", "work a");
+    gitIn(repo, ["fetch", "-q", p.worktree, "+refs/heads/muster/a1:refs/heads/muster/a1"]);
+    expect(cleanVerb("a1", env).stdout).toContain("kept branch muster/a1: 1 commit(s) not in main:");
+    expect(cleanVerb("a1", env).stderr).toContain("no such run");
+    gitIn(repo, ["cherry-pick", work]);
+    const r = cleanVerb("a1", env, join(repo, "."));
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout).toBe(`deleted branch muster/a1 (was ${work}): every commit is in main\n`);
+    expect(branchExists("muster/a1")).toBe(false);
+    const again = cleanVerb("a1", env, repo);
+    expect(again.exitCode).not.toBe(0);
+    expect(again.stderr).toContain("no such run or branch");
+  });
+
+  test("K5: the CLI passes clean NAME --repo PATH through", () => {
+    gitIn(repo, ["branch", "muster/a1"]);
+    const r = Bun.spawnSync(["bun", CLI, "clean", "a1", "--repo", repo], { env: { ...process.env, MUSTER_HOME: home }, stdout: "pipe", stderr: "pipe" });
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout.toString()).toStartWith("deleted branch muster/a1 ");
+    expect(branchExists("muster/a1")).toBe(false);
   });
 
   test("K3: `muster clean` with no NAME prints usage and exits 2", () => {

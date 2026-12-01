@@ -119,13 +119,21 @@ bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts stop NAME
 
 ## Cleanup
 
-As soon as the run's turn has ended, a `done` run included, remove its run directory with `clean`; this deletes the worktree, the event log and the report. Branch `muster/NAME` stays in the repository, so `git log <baseSha>..<head sha>` still works. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review.
+As soon as the run's turn has ended, a `done` run included, remove its run directory with `clean`; this deletes the worktree, the event log and the report. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review.
 
 ```
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts clean NAME
 ```
 
 `clean` removes the run directory only when the worker is not running (`phase.json` says `exited`, or the recorded pid is gone, which `status` shows as `dead`) and the repository already holds everything in the clone: the commit `muster/NAME` points at in `<RUNDIR>/worktree` must be the commit, or an ancestor of the commit, that `muster/NAME` points at in the repository. `fetched` and `fetchError` in `phase.json` play no part. Otherwise it refuses, removes nothing and exits non-zero: no run directory for NAME, a turn still in progress (wait for it to end, or stop it), `meta.json` unreadable, or the branch not fetched back. For the last, fetch the branch by hand with the command in Collect, then run `clean` again.
+
+After removing the run directory, `clean` settles branch `muster/NAME` against the branch checked out in the repository, with `git cherry HEAD muster/NAME`. When every commit's patch is already there, as after a rebase or cherry-pick of the head sha, it deletes `muster/NAME` and prints `deleted branch muster/NAME (was <sha>): every commit is in <branch>`. Otherwise it keeps the branch, so `git log <baseSha>..<head sha>` still works, and prints `kept branch muster/NAME: N commit(s) not in <branch>:` with one line per commit. A squash merge leaves the branch kept, because the squashed patch matches none of the commits; a branch checked out in any worktree of the repository is kept too. So when you mean to land the work, land the head sha before `clean`. If you cleaned first and landed later, run `clean` again with the `--repo` path; with the run directory gone it settles only the branch:
+
+```
+bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts clean NAME --repo /abs/path/to/repo
+```
+
+A landed run's branch never needs `git branch -D`. A kept branch holds commits the checked-out branch lacks, so delete it by hand only when you mean to drop that work.
 
 ## Confinement
 
