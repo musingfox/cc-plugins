@@ -60,6 +60,20 @@ describe("WorkerPrompt", () => {
     }
   });
 
+  test("S1: the first prompt says to update every doc, comment, text and other runtime that describes the changed behaviour", () => {
+    expect(buildPrompt({ worktree, ticket })).toContain(
+      "Before you end with DONE, find every doc, comment and user-facing text that describes the behaviour you changed, and any other runtime that implements it; update each, or say in the final message why it still holds.",
+    );
+  });
+
+  test("S2: the first prompt and the follow-up both ask for each unrun check with its command and expected result", () => {
+    for (const text of [buildPrompt({ worktree, ticket }), buildFollowup({ text: "do X" })]) {
+      expect(text).toContain(
+        "After it, write only what your commits do not show: the checks you ran and their results, each check you could not run here (a real browser, the full check script, another host) with the command and expected result for whoever can, what is left open, and the reason when BLOCKED.",
+      );
+    }
+  });
+
   test("T5: empty ticket or relative worktree throws UsageError", () => {
     expect(() => buildPrompt({ worktree, ticket: "" })).toThrow(UsageError);
     expect(() => buildPrompt({ worktree: "relative/wt", ticket })).toThrow(UsageError);

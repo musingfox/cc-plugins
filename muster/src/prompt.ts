@@ -7,7 +7,7 @@ const FINAL_MESSAGE = [
   "You are not woken when a background task finishes, and background processes end with the turn.",
   "Wait for every command in the foreground before you end your turn.",
   "End each turn with a final message whose first line is exactly DONE or BLOCKED, with nothing else on that line.",
-  "After it, write only what your commits do not show: the checks you ran and their results, what is left open, and the reason when BLOCKED.",
+  "After it, write only what your commits do not show: the checks you ran and their results, each check you could not run here (a real browser, the full check script, another host) with the command and expected result for whoever can, what is left open, and the reason when BLOCKED.",
   "Requests outside the worktree may be denied. If a request is refused, do not work around the refusal; end the turn with BLOCKED instead.",
 ].join("\n");
 
@@ -31,6 +31,7 @@ export function buildPrompt(input: { worktree: string; ticket: string }): string
     "",
     "Keep your steps in a task list: one short entry per checkable step, created with TodoWrite, or with TaskCreate and TaskUpdate when TodoWrite is not offered. Mark each entry completed as soon as its step is done.",
     "",
+    "Before you end with DONE, find every doc, comment and user-facing text that describes the behaviour you changed, and any other runtime that implements it; update each, or say in the final message why it still holds.",
     FINAL_MESSAGE,
     "If a tool is reported as deferred or not loaded, load it with ToolSearch first, then call it with all its required parameters. A schema or input-validation error is not a refusal: fix the input and retry it once.",
     "If a network host, web fetch, or web search is refused (a permission denial, not a validation error), do not work around it with another tool, mirror, or host. If you cannot proceed, end the turn with BLOCKED, naming the host.",
