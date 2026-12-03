@@ -1,12 +1,12 @@
 # Bootstrap ADR: 0000-use-madr.md
 
-Create this file as `0000-use-madr.md` when initializing ADRs in a project for the first time. Replace `{today}` with the current date.
+Create this file as `0000-use-madr.md` when initializing ADRs in a project for the first time. Replace `{today}` with the current date and `{decision-makers}` with the user, from `git config user.name`.
 
 ```markdown
 ---
 status: accepted
 date: {today}
-decision-makers: ""
+decision-makers: {decision-makers}
 ---
 
 # Use MADR 4.0 for Architecture Decision Records

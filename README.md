@@ -71,11 +71,12 @@ One skill that teaches a session to act as one **node** of a contract tree: take
 
 Lifecycle management for [MADR 4.0](https://adr.github.io/madr/) Architecture Decision Records with cross-reference consistency enforcement:
 - **Full Lifecycle**: Create, list, supersede, deprecate, audit — all via natural language
+- **Immutable once decided**: an ADR past `proposed` is never edited; a PreToolUse hook blocks Edit and Write on it, and `scripts/adr-status.sh` is the one way to change its status
 - **Warrant Test**: Three conditions — hard to reverse, confusing without context, a real trade-off — gate creation and flag existing ADRs that fail them
 - **Core Differentiator**: Supersession updates ALL cross-references across the entire repo, not just the old-new ADR pair
 - **4-Layer Search**: Filename, ADR-N marker, markdown link, title substring — catches every reference
-- **Categorized Updates**: Auto-update ADR/doc files, add markers to source code, skip config (user choice per category)
-- **Zero Dependencies**: Pure markdown instruction files, no CLI tools to install
+- **Categorized Updates**: Auto-update docs, leave other ADRs as written, add markers to source code, skip config (user choice per category)
+- **Few Dependencies**: markdown instructions plus two bash scripts and a hook that need `jq` and `awk`
 
 **Installation:**
 ```bash
@@ -324,7 +325,7 @@ cc-plugins/
 ├── .claude-plugin/marketplace.json   # Marketplace configuration
 ├── .claude/skills/marketplace/       # Repo-internal: add/modify a plugin, version bump, sync
 ├── .githooks/                        # commit-msg, pre-commit (version bump), post-commit, pre-push (guard)
-├── adr/                skills: adr
+├── adr/                skills: adr · hooks: guard-adr · scripts: adr-status.sh, adr-field.sh · tests
 ├── agent-browser/      skills: agent-browser, playwright, web-test
 ├── apple-podcasts/     skills: apple-podcasts-fetch
 ├── browser/            skills: browser · bin: search-mcp, zen-agent, open · lib · .mcp.json · package.json

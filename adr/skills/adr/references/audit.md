@@ -9,9 +9,9 @@ Run these checks and report grouped by severity. The first three groups ask whet
 
 ## WARNINGS (should fix)
 
-- **Stale references**: Files referencing superseded ADRs without a supersession notice. Use the 4-layer search pattern (SKILL.md, supersede Step 4) for each superseded ADR.
+- **Stale references**: Files other than ADRs referencing superseded ADRs without a supersession notice. A reference inside an ADR stays as written. Use the 4-layer search pattern (SKILL.md, supersede Step 4) for each superseded ADR.
 - **Missing frontmatter**: ADR files without `status` or `date` fields in YAML frontmatter.
-- **Orphaned supersession**: Status says "superseded by X" but X doesn't contain "Supersedes" back-reference in its More Information section.
+- **Orphaned supersession**: Status says "superseded by X" but X doesn't contain "Supersedes" back-reference in its More Information section. Report it only: X is an ADR, so it is not edited.
 
 ## WARRANT (judgment — never auto-act)
 
@@ -49,4 +49,4 @@ INFO (1):
 Summary: 2 errors, 1 warning, 1 unwarranted, 1 info
 ```
 
-If errors or warnings found, suggest running supersede or manual fixes. Warrant findings are for the user to act on.
+If errors or warnings found, suggest running supersede or manual fixes. A finding inside an ADR past `proposed` is reported, never fixed: the ADR is immutable (SKILL.md, Immutability). Warrant findings are for the user to act on.

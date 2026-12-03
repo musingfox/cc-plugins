@@ -4,7 +4,7 @@ description: >-
   This skill should be used when the user asks to "write an ADR", "record this decision",
   "create a decision record", "list ADRs", "supersede ADR-0007", "deprecate an ADR",
   "audit our ADRs", "should this be an ADR", or refers to `docs/decisions/` / MADR
-  files. Screens decisions against a three-condition warrant test, then creates, lists,
+  files, or when the work at hand would change or contradict an existing ADR. Screens decisions against a three-condition warrant test, then creates, lists,
   supersedes, deprecates, and audits Architecture Decision Records (MADR 4.0) with
   auto-numbering, directory detection, and cross-reference consistency. For an
   invariant that must hold across runs rather than a past choice, use spec.
@@ -13,6 +13,14 @@ description: >-
 # ADR Lifecycle Management
 
 Manage Architecture Decision Records using MADR 4.0 format with full cross-reference consistency enforcement.
+
+## Immutability
+
+An ADR records why a decision was made at the time. Once its status leaves `proposed`, its file is never edited: not to amend it, add a note, correct a fact, or bring it in line with the code. The one change it takes is its status, through `bash "${CLAUDE_PLUGIN_ROOT}/scripts/adr-status.sh" <adr-file> <new-status>`, which allows `proposed` to `accepted` or `rejected`, and `accepted` to `deprecated` or `superseded by [ADR-NNNN](file)`, and sets `date`.
+
+When the work at hand conflicts with an accepted ADR, change neither side yet. Report the conflict and have the direction researched first. If the new direction stands, record it as a new ADR that supersedes the old one (operation 3).
+
+This plugin's PreToolUse hook blocks Edit and Write on an ADR past `proposed`. Do not route around it through Bash.
 
 ## Directory Detection
 
@@ -30,15 +38,20 @@ If no directory found and user wants to create an ADR, ask which location to use
 
 ### Frontmatter
 
+The fields and their meaning are MADR 4.0's. Every field is optional there; omit one that has no value rather than leave it as `""`.
+
 ```yaml
 ---
 status: proposed
 date: YYYY-MM-DD
-decision-makers: ""
+decision-makers: {the user}
 ---
 ```
 
-Status values: `proposed` | `rejected` | `accepted` | `deprecated` | `superseded by [ADR-NNNN](file)`
+- `status`: `proposed` | `rejected` | `accepted` | `deprecated` | `superseded by [ADR-NNNN](file)`
+- `date`: when the decision was last updated, which is its creation and then each status change.
+- `decision-makers`: everyone involved in the decision. Default to the user, read from `git config user.name`, unless the user names others.
+- `consulted` (two-way communication) and `informed` (one-way): add only when such people exist.
 
 ### File Naming
 
@@ -117,7 +130,7 @@ This is the most critical operation. Execute ALL steps in order.
 
 - Locate the old ADR by number (e.g., "ADR-3" resolves to `0003-*.md`)
 - Read its frontmatter, verify current status
-- If already superseded, warn about supersession chain and ask whether to proceed
+- If it is not `accepted`, stop: only an accepted ADR can be superseded. A superseded one takes no further status; supersede its successor instead
 - Extract its title for references
 
 #### Step 2 — Create new ADR
@@ -126,18 +139,9 @@ This is the most critical operation. Execute ALL steps in order.
 - If the replacement fails the Decision Warrant Test, there is no new decision to record — deprecate the old ADR instead of superseding it, and switch to the Deprecate operation
 - In the "More Information" section, add: `Supersedes [ADR-NNNN](old-adr-file.md)`
 
-#### Step 3 — Update old ADR
+#### Step 3 — Mark the old ADR superseded
 
-Edit the old ADR file:
-
-1. Change frontmatter `status` to: `superseded by [ADR-{new}]({new-adr-file.md})`
-2. Insert callout immediately after the frontmatter closing `---`, before the first heading:
-
-```markdown
-
-> **SUPERSEDED**: This ADR has been superseded by [ADR-NNNN: New Title](new-adr-file.md). The decision described here is no longer in effect.
-
-```
+Once the user accepts the new ADR, run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/adr-status.sh" <new-adr-file> accepted`, then `bash "${CLAUDE_PLUGIN_ROOT}/scripts/adr-status.sh" <old-adr-file> "superseded by [ADR-{new}]({new-adr-file.md})"`. The script refuses to point at an ADR that is not accepted. It changes only the status and `date`; nothing else in the old file changes.
 
 #### Step 4 — Full repo cross-reference scan
 
@@ -174,12 +178,12 @@ Group matches into categories and present as table:
 
 | Category | Files Found | Default Action |
 |----------|-------------|----------------|
-| Other ADR files | `0005-api-versioning.md` | Auto-update |
+| Other ADR files | `0005-api-versioning.md` | Leave as written (immutable) |
 | Documentation (non-ADR `.md`) | `docs/setup.md` | Auto-update |
 | Source code comments | `src/db.ts` | Add notice |
 | Config files | `config.yaml` | Skip — manual review |
 
-Use AskUserQuestion per category for the user to choose:
+Use AskUserQuestion per category, except other ADR files, which are never edited, for the user to choose:
 - **Auto-update**: Replace old ADR references with new ADR
 - **Add notice**: Append the notice after the reference
 - **Skip**: Leave unchanged, flag for manual review
@@ -187,7 +191,6 @@ Use AskUserQuestion per category for the user to choose:
 #### Step 6 — Execute updates
 
 For **auto-update** targets:
-- In ADR files: update `superseded by` references, update markdown links
 - In docs: replace ADR number references and update links
 
 For **add notice** targets:
@@ -220,23 +223,16 @@ Simpler than supersession — no replacement ADR is created.
 #### Step 1 — Validate
 
 - Locate the ADR by number
-- Read its frontmatter, verify it is not already deprecated or superseded
+- Read its frontmatter and verify its status is `accepted`; the script refuses any other
 - Extract its title
 
-#### Step 2 — Update ADR
+#### Step 2 — Mark it deprecated
 
-1. Change frontmatter `status` to: `deprecated`
-2. Insert callout immediately after the frontmatter closing `---`:
-
-```markdown
-
-> **DEPRECATED**: This ADR is deprecated. The decision described here is no longer relevant.
-
-```
+Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/adr-status.sh" <adr-file> deprecated`. It changes only the status and `date`.
 
 #### Step 3 — Cross-reference scan
 
-Run the same 4-layer search as supersede Step 4, but use **add notice** as the default action for all categories:
+Run the same 4-layer search as supersede Step 4, but use **add notice** as the default action for every category except other ADR files, which stay as written:
 - Append the notice `(deprecated)` after each reference found
 
 Present findings and ask user per category whether to add notice or skip.

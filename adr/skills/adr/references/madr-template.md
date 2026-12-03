@@ -1,12 +1,12 @@
 # MADR 4.0 Template
 
-Use this template when creating new ADRs. Replace every `{placeholder}` in the sections you keep. Decision Drivers, Confirmation, and Pros and Cons of the Options are optional, as in the official MADR 4.0.0 template; drop a section rather than fill it with filler.
+Use this template when creating new ADRs. Replace every `{placeholder}` in the sections you keep; `{decision-makers}` defaults to the user, from `git config user.name`. Decision Drivers, Confirmation, and Pros and Cons of the Options are optional, as in the official MADR 4.0.0 template; drop a section rather than fill it with filler.
 
 ```markdown
 ---
 status: proposed
 date: {today}
-decision-makers: ""
+decision-makers: {decision-makers}
 ---
 
 # {Title}
