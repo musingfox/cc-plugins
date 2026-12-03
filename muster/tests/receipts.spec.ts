@@ -25,8 +25,8 @@ import { mkdirOutsideTemp, removeFixtures } from "./support/repo";
 
 afterAll(removeFixtures);
 
-// Event shapes follow the prototype's events.jsonl (lines 29-33 and 93-98, and the
-// session/request_permission envelope of line 97): a tool_call with empty rawInput,
+// Event shapes follow evidence/home-cache/events.jsonl on prototype/muster-bash-sandbox
+// (lines 29-33 and 93-98, and the session/request_permission envelope of line 97): a tool_call with empty rawInput,
 // then tool_call_update lines that carry the command and the final status.
 const SESSION = "5427af85-f821-4c72-bdce-031f00ad5204";
 const ONCE_OPTIONS = [

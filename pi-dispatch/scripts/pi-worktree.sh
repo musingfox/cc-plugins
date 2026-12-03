@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # pi-worktree.sh — create and clean git worktrees for Pi dispatch sessions.
 #
-# This is the generalized hoist of the worktree lifecycle proven in context-flow
-# (cf-pi-worktree.sh). It accepts all inputs as explicit named parameters — no
-# dependency on any cf session environment loader or convention.
+# It accepts all inputs as explicit named parameters — no dependency on any
+# session environment loader or convention.
 #
 # Usage:
 #   pi-worktree.sh create \
@@ -105,12 +104,11 @@ fi
 
 # ---------------------------------------------------------------------------
 # Git-identity check (DEC-1): fail fast before mid-lifecycle "who are you" error.
-# Mirror cf-pi-worktree.sh:49-61 exactly (same wording per OC-4).
 # ---------------------------------------------------------------------------
 if ! git -C "$repo_root" config user.email >/dev/null 2>&1 && \
    ! git config --global user.email >/dev/null 2>&1; then
   cat >&2 <<'MSG'
-cf-pi-worktree: git user.email is not configured.
+pi-worktree: git user.email is not configured.
 Per-contract commits in $WORK will fail. Set identity before re-running the dispatch:
   git config --global user.email "you@example.com"
   git config --global user.name "Your Name"

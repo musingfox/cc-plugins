@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pi-probe.sh — pre-flight probe of the dispatch agent binary and its resolved model.
 #
-# The canonical "can we dispatch at all?" primitive. Callers (cf, spiral, the
+# The canonical "can we dispatch at all?" primitive. Callers (the
 # dispatcher agent) use this instead of touching the agent binary themselves —
 # binary name, model resolution, and invocation flags stay pi-dispatch's concern.
 #
@@ -22,8 +22,7 @@
 #
 # The probe bounds itself. It used to rely on the caller passing a Bash timeout,
 # a prose convention nothing enforced, so a wedged provider hung whoever called
-# it — for cf that meant a shard stuck behind the orchestrator's one-hour
-# Monitor with no sign anything was wrong.
+# it — a caller stuck behind a long Monitor with no sign anything was wrong.
 #
 # Env: PI_DISPATCH_CMD (required, expanded exactly as pi-dispatch.sh does),
 #      PI_PROBE_DEADLINE_S (default 60).

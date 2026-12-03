@@ -51,8 +51,8 @@
 #
 # Pi prompt (env-overridable):
 #   PI_PROMPT    default: "Read the brief above and complete it. Output only the result."
-#                Override this to pass a custom system/user prompt (e.g. spiral's
-#                BUILD brief prompt) without modifying this script.
+#                Override this to pass a custom system/user prompt without modifying
+#                this script.
 #
 # Worker directory:
 #   PI_CWD       required for a fresh dispatch; pi is launched inside it. Recorded
@@ -192,7 +192,7 @@ mkdir -p "$OUTDIR"; OUTDIR="$(abs "$OUTDIR")"
 
 # PI_CWD: the directory pi is launched in. pi has no --cwd flag and takes
 # process.cwd(), so without this the worker inherits the CALLER's directory —
-# for cf that was the human's real checkout, and a bare `git commit` landed there.
+# that was the human's real checkout, and a bare `git commit` landed there.
 # Recorded in RUNDIR/routing and, like the model, the record beats the env on a
 # resume: a worker picking its context back up must not move.
 PI_CWD="${PI_CWD:-}"
@@ -212,7 +212,7 @@ if [ -n "$PRIOR_RUNDIR" ]; then
   fi
 fi
 # Deny by default: an unset PI_CWD used to mean "wherever the caller stands",
-# which for every non-cf dispatch was the human's checkout. Running there on
+# which was the human's checkout. Running there on
 # purpose is spelled PI_CWD="$PWD" — that still arms the fence.
 if [ -z "$PI_CWD" ]; then
   echo "pi-dispatch: PI_CWD is not set. A worker runs and is fenced inside PI_CWD; pass the worktree (PI_CWD=<dir>), or PI_CWD=\"\$PWD\" to run here deliberately." >&2

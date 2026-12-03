@@ -6,7 +6,7 @@ scope:
   - "pi-dispatch/scripts/pi-agent.sh"
 verify: check:bash pi-dispatch/tests/poll-test.sh && bash pi-dispatch/tests/agent-test.sh
 related: [dispatch-write-targets-declared, dispatch-verdict-from-file]
-source: dispatch-write-set-and-failure-routing
+source: null
 adr: null
 ---
 A worker that ends with `QUOTA` or `QUOTA-WINDOW` ends its batch. The consumer

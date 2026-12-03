@@ -10,7 +10,7 @@
 #
 # Do NOT use `set -e` in test files — assertions accumulate and the EXIT trap
 # below exits nonzero if any failed. Each failing assertion prints a line
-# beginning with "  ✗ " (matches cf-pi-integrate.sh's failure grep).
+# beginning with "  ✗ ".
 
 __ASSERT_COUNT=0
 __ASSERT_FAIL=0

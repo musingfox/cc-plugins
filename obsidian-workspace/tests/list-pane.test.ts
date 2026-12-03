@@ -136,8 +136,8 @@ describe('folding', () => {
 
 describe('the filter Input', () => {
   const ROWS = JSON.stringify([
-    { path: P('s1'), status: 'todo', title: 'Spiral loop', tags: '#cf' },
-    { path: P('s2'), status: 'done', title: 'other', tags: '#spiral, #x' },
+    { path: P('s1'), status: 'todo', title: 'Alpha loop', tags: '#beta' },
+    { path: P('s2'), status: 'done', title: 'other', tags: '#alpha, #x' },
     { path: P('n'), status: 'todo', title: 'nope', tags: '#a' },
     { path: P('late'), status: 'todo', title: 't', tags: '#a1, #a2, #a3, #a4, #a5, #a6, #a7, #a8, #a9, #a10, #zz-late' },
   ])
@@ -146,7 +146,7 @@ describe('the filter Input', () => {
     const w = world(on, { query: ROWS })
     await issue($, '')
     await pressKey($, w, groupKey(0, 'done'))
-    await typeQuery($, w, 'SPIRAL')
+    await typeQuery($, w, 'ALPHA')
     const tree = await $.ui.render(PANE)
     expect(headingKeys(tree)).toEqual([groupKey(0, 'todo'), groupKey(0, 'done')])
     expect(stringsIn(lineOf(tree, groupKey(0, 'todo')))[2]).toBe('  1')
@@ -327,9 +327,9 @@ describe('the list budget', () => {
   test('a realistic vault with done unfolded draws every card', async ($, on) => {
     const cjk = ['整理 obw 面板', '重構 Client 為按鈕清單', '中文標題 with english words']
     const rows = [
-      ...Array.from({ length: 54 }, (_, n) => ({ path: `pm/cc-plugins/tasks/archive/d${n}.md`, status: 'done', priority: 'low', title: `${cjk[n % 3]} ${n}`.padEnd(35, 'x'), tags: '#cf, #adr' })),
-      ...Array.from({ length: 7 }, (_, n) => ({ path: P(`t${n}`), status: 'todo', priority: 'medium', title: `todo card number ${n}`.padEnd(32, 'x'), tags: '#cf, #adr' })),
-      { path: P('w'), status: 'in-progress', priority: 'high', title: 'a card in progress'.padEnd(30, 'x'), tags: '#cf' },
+      ...Array.from({ length: 54 }, (_, n) => ({ path: `pm/cc-plugins/tasks/archive/d${n}.md`, status: 'done', priority: 'low', title: `${cjk[n % 3]} ${n}`.padEnd(35, 'x'), tags: '#beta, #adr' })),
+      ...Array.from({ length: 7 }, (_, n) => ({ path: P(`t${n}`), status: 'todo', priority: 'medium', title: `todo card number ${n}`.padEnd(32, 'x'), tags: '#beta, #adr' })),
+      { path: P('w'), status: 'in-progress', priority: 'high', title: 'a card in progress'.padEnd(30, 'x'), tags: '#beta' },
     ]
     const w = world(on, { query: JSON.stringify(rows) })
     await issue($, '')

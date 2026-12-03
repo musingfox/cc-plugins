@@ -6,7 +6,7 @@ scope:
   - "pi-dispatch/extensions/worktree-fence.ts"
 verify: check:bash pi-dispatch/tests/writable-test.sh
 related: [dispatch-verdict-from-file, quota-ends-the-batch]
-source: dispatch-write-set-and-failure-routing
+source: null
 adr: null
 ---
 Every file a brief tells a pi worker to write outside its worktree must be

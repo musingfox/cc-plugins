@@ -4,7 +4,7 @@
 #
 #   <type>[(scope)][!]: <description>
 #
-# The plugin name is a scope, never a type: `feat(spiral):`, not `spiral:`.
+# The plugin name is a scope, never a type: `feat(muster):`, not `muster:`.
 #
 # Exempt, because this repo's own workflows produce them:
 #   - fixup! / squash!  — `git commit --fixup` + `git rebase --autosquash`
@@ -34,5 +34,5 @@ echo "  got:      $subject" >&2
 echo "  expected: <type>[(scope)][!]: <description>" >&2
 echo "  type:     $types" >&2
 echo >&2
-echo "The plugin name is a scope, not a type — 'feat(spiral): …', not 'spiral: …'." >&2
+echo "The plugin name is a scope, not a type — 'feat(muster): …', not 'muster: …'." >&2
 exit 1

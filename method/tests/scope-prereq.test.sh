@@ -26,9 +26,9 @@ build_fixture() {
 
   git -C "$REPO" checkout -qb prereq
   mkdir -p "$REPO/src"; echo "def api(): pass" >"$REPO/src/lib.py"; commit_all "prereq: interface"
-  git -C "$REPO" tag cf-checkpoint-A
+  git -C "$REPO" tag checkpoint-A
   git -C "$REPO" checkout -q main
-  git -C "$REPO" merge -q --no-ff cf-checkpoint-A -m "merge checkpoint"
+  git -C "$REPO" merge -q --no-ff checkpoint-A -m "merge checkpoint"
   MERGE="$(head_sha)"
 
   mkdir -p "$REPO/src"; echo app >"$REPO/src/app.py"; commit_all "builder: app"

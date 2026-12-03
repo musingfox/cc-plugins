@@ -21,9 +21,9 @@
 #
 # Escape hatch: anything under the per-user temp dir ($TMPDIR, or macOS's
 # DARWIN_USER_TEMP_DIR when unset) is allowed, so test suites that scaffold
-# scratch repos with mktemp keep working inside a worker. Shard worktrees live
-# under /tmp/cf-*, which on macOS is not that dir, so this opens no door between
-# shards. On Linux with TMPDIR unset there is no hatch.
+# scratch repos with mktemp keep working inside a worker. Worker worktrees live
+# under /tmp/<name>-*, which on macOS is not that dir, so this opens no door between
+# workers. On Linux with TMPDIR unset there is no hatch.
 #
 # Not covered: libgit2-based tools and `gh` do not go through PATH's git.
 
@@ -112,7 +112,7 @@ allowed() {
   return 1
 }
 
-# Verbs that rewrite refs or objects shared with the parent repo. A cf worktree
+# Verbs that rewrite refs or objects shared with the parent repo. A worker worktree
 # is a linked worktree of the human's checkout: its own commits touch only its
 # branch, but a branch delete, update-ref, tag or worktree removal lands on the
 # repo both share.

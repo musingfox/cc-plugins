@@ -101,7 +101,7 @@ STREAM_FILE="$RUNDIR/pi.stream.jsonl"
 # lives OUTSIDE $TMPDIR, so a failed run stays diagnosable long after the (now
 # also persistent) RUNDIR would otherwise have been purged. RUNNING lines are
 # never recorded. The label column is the RUNDIR's parent dir name — i.e. which
-# plugin dispatched it (pi-dispatch / spiral) — so one index serves all callers.
+# plugin dispatched it (pi-dispatch or any caller) — so one index serves all callers.
 # All writes are best-effort (|| true): observability must never fail a poll.
 PI_RUNS_DIR="${PI_RUNS_DIR:-$HOME/.cache/pi-runs}"
 emit() {

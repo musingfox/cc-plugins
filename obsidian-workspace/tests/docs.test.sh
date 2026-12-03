@@ -81,11 +81,6 @@ n="$(awk '/^## Issue Pane/,/^## Prerequisites/' obsidian-workspace/README.md | g
 n="$(awk '/^## Issue Pane/,/^## Prerequisites/' obsidian-workspace/README.md | grep -c 'macOS' || true)"
 [ "$n" -ge 1 ] || fail "obw README Issue Pane must mention macOS"
 
-n="$(grep -c 'launches nothing' docs/milestones/obw-issue-pane.md || true)"
-[ "$n" -eq 0 ] || fail "obw issue pane milestone launches nothing count is $n, want 0"
-n="$(awk '/^## Acceptance criteria/,/^## Left open/' docs/milestones/obw-issue-pane.md | grep -c 'Open in browser' || true)"
-[ "$n" -ge 1 ] || fail "obw issue pane milestone acceptance criteria must mention Open in browser"
-
 n="$(awk '/^## Issue Pane/,/^## Prerequisites/' obsidian-workspace/README.md | grep -c 'termaid' || true)"
 [ "$n" -ge 1 ] || fail "obw README Issue Pane must mention termaid"
 n="$(awk '/^## Issue Pane/,/^## Prerequisites/' obsidian-workspace/README.md | grep -cw 'uv' || true)"
@@ -94,10 +89,6 @@ n="$(awk '/^## Issue Pane/,/^## Prerequisites/' obsidian-workspace/README.md | g
 [ "$n" -ge 1 ] || fail "obw README Issue Pane must say a diagram can stay a code block"
 n="$(awk '/^## Prerequisites/,/^## Installation/' obsidian-workspace/README.md | grep -w 'uv' | grep -ci 'optional' || true)"
 [ "$n" -ge 1 ] || fail "obw README Prerequisites must list uv as optional"
-n="$(grep -cF 'termaid@0.9.0' docs/milestones/obw-issue-pane.md || true)"
-[ "$n" -ge 1 ] || fail "obw issue pane milestone must mention termaid@0.9.0"
-n="$(grep -cF "The only other process it starts is the viz plugin's" docs/milestones/obw-issue-pane.md || true)"
-[ "$n" -eq 0 ] || fail "obw issue pane milestone still says render.sh is the only other process"
 
 n="$(awk '/^## Session Writeback/,/^## Pm Tools/' obsidian-workspace/README.md | grep -c 'Only cc-mobile writes it' || true)"
 [ "$n" -ge 1 ] || fail "obw README Session Writeback must say only cc-mobile writes the binding file"
@@ -114,7 +105,7 @@ fi
 printf '%s\n' "$s" | grep -q 'pm/<project>/tasks/' || fail "README Pm Tools must state the card path rule"
 
 [ "$(ls obsidian-workspace/skills)" = pm ] || fail "pm must be the only obw skill"
-for f in obsidian-workspace/skills/pm/SKILL.md obsidian-workspace/skills/pm/references/setup.md obsidian-workspace/README.md obsidian-workspace/templates/README.md wrap-up/skills/wrap-up/SKILL.md docs/milestones/obw-issue-pane-dashboard-views.md; do
+for f in obsidian-workspace/skills/pm/SKILL.md obsidian-workspace/skills/pm/references/setup.md obsidian-workspace/README.md obsidian-workspace/templates/README.md wrap-up/skills/wrap-up/SKILL.md; do
   n="$(grep -cE 'obw:(jot|init)|default_folder|filename_strategy|timestamp-title|--folder|--tag|Unicode|daily:append' "$f" || true)"
   [ "$n" -eq 0 ] || fail "$f still names a removed command, note folder, filename strategy, tag flag, Unicode filenames or daily capture, got $n"
 done

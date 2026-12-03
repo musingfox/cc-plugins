@@ -81,11 +81,11 @@ check 'grep -q "failed: 0" <<<"$OUT"' "T7 reports failed: 0"
 # T8: flow variables exported by the caller never reach a suite.
 F="$(fixture t8)"
 cat > "$F/pi-dispatch/tests/env.sh" <<'SH'
-echo "LEAK=${CF_BRANCH-}${CF_SLUG-}${SESSION-}"
+echo "LEAK=${LEAK_A-}${LEAK_B-}${SESSION-}"
 SH
-OUT="$(CF_BRANCH=junk-branch CF_SLUG=junk-slug SESSION=junk-session bash "$RUNNER" "$F" 2>&1)"; RC=$?
+OUT="$(LEAK_A=junk-a LEAK_B=junk-b SESSION=junk-session bash "$RUNNER" "$F" 2>&1)"; RC=$?
 check '[ "$RC" -eq 0 ]' "T8 fixture passes with a flow env exported"
-check 'grep -qx "LEAK=" <<<"$OUT"' "T8 suite sees no CF_BRANCH, CF_SLUG or SESSION"
+check 'grep -qx "LEAK=" <<<"$OUT"' "T8 suite sees no LEAK_A, LEAK_B or SESSION"
 
 # T9: a root with no method runner is a failing suite, never a skip.
 F="$(fixture t9)"; rm -r "$F/method/tests"

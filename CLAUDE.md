@@ -20,7 +20,7 @@ git config core.hooksPath .githooks
 
 `.githooks/commit-msg` enforces Conventional Commits on the subject:
 `<type>[(scope)][!]: <description>`. **The plugin name is a scope, not a type** —
-`feat(spiral):`, not `spiral:`. `fixup!` / `squash!` and git's own merge and revert
+`feat(muster):`, not `muster:`. `fixup!` / `squash!` and git's own merge and revert
 subjects pass through. Commits made before the hook do not conform; leave them alone.
 
 ## Version Management

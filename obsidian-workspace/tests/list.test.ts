@@ -145,15 +145,15 @@ describe('listItems', () => {
   })
 
   const filterRows = [
-    { path: P('s1'), status: 'todo', title: 'Spiral loop', tags: '#cf' },
-    { path: P('s2'), status: 'done', title: 'other', tags: '#spiral, #x' },
+    { path: P('s1'), status: 'todo', title: 'Alpha loop', tags: '#beta' },
+    { path: P('s2'), status: 'done', title: 'other', tags: '#alpha, #x' },
     { path: P('n'), status: 'todo', title: 'nope', tags: '#a' },
     { path: P('late'), status: 'todo', title: 't', tags: '#a1, #a2, #a3, #a4, #a5, #a6, #a7, #a8, #a9, #a10, #zz-late' },
   ]
   const filtered = listGroups('cc-plugins', filterRows).groups
 
   test('a query matches the title or the tags, ignoring case, and the counts follow', () => {
-    const { items } = listItems(filtered, { ...LIST_START, query: 'SPIRAL', folded: [] } as any)
+    const { items } = listItems(filtered, { ...LIST_START, query: 'ALPHA', folded: [] } as any)
     expect(items.map((item) => item.key)).toEqual([groupKey(0, 'todo'), rowKey(P('s1')), groupKey(0, 'done'), rowKey(P('s2'))])
     expect(items.filter((item) => item.kind === 'heading').map((item) => (item as any).count)).toEqual([1, 1])
   })

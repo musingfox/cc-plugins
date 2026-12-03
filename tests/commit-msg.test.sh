@@ -53,7 +53,7 @@ for t in $types; do
   SUBJ="$t: x"
   note check_accept "$HOOK" "$SUBJ"
 done
-SUBJ="feat(spiral): add x"; note check_accept "$HOOK" "$SUBJ"
+SUBJ="feat(muster): add x"; note check_accept "$HOOK" "$SUBJ"
 SUBJ="fix!: x"; note check_accept "$HOOK" "$SUBJ"
 SUBJ="feat(a/b.c_d-1)!: x"; note check_accept "$HOOK" "$SUBJ"
 
@@ -87,12 +87,12 @@ done
 
 # Malformed subjects: exit 1 and the hook names what it saw.
 for SUBJ in \
-  "spiral: x" \
+  "muster: x" \
   "feat: " \
   "feat:x" \
   "Feat: x" \
   "wip: x" \
-  "feat(Spiral): x" \
+  "feat(Muster): x" \
   "feat(): x"
 do
   note check_reject "$HOOK" "$SUBJ"
@@ -101,7 +101,7 @@ done
 # The same helpers must go red when the hook cannot fail or cannot pass.
 printf 'exit 0\n' > "$TMP/stub-accept"
 printf 'exit 1\n' > "$TMP/stub-reject"
-if check_reject "$TMP/stub-accept" "spiral: x"; then
+if check_reject "$TMP/stub-accept" "muster: x"; then
   bad "guard cannot fail"
 else
   ok "guard expect-reject fails on accept-all stub"
