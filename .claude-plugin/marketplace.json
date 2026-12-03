@@ -94,11 +94,6 @@
       "description": "[Experimental] Mini games to play while Claude works — /2048, /mines (Minesweeper), /dino (Chrome's offline runner) and /gomoku (Gomoku against the computer, a friend or a matched stranger) each open a game pane, even mid-turn (Claude Mod; tested on Claude Code 2.1.291)"
     },
     {
-      "name": "audit",
-      "source": "./audit",
-      "description": "[Experimental] Repository audits that put each piece of knowledge where it cannot drift — the repo's docs, from README to CLAUDE.md, sorted into what is a cache of the code, a rule or a decision"
-    },
-    {
       "name": "flashcards",
       "source": "./flashcards",
       "description": "[Experimental] Flashcards from your repo's specs, ADRs and vault task cards — /cards build generates a review deck with a background Haiku, /cards opens a token-free Leitner review pane"
