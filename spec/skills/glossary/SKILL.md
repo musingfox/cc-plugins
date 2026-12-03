@@ -24,8 +24,7 @@ A term belongs here when it names a thing in the problem domain. Write what it I
 CONTEXT.md is a glossary and nothing else.
 
 The words layer, port, adapter, seam, module, and interface stay out of CONTEXT.md.
-Domain words keep their own meaning; those six are design terms. The mirror
-rule is the Design Vocabulary in deepen/agents/explorer.md — it need not list every one of them.
+Domain words keep their own meaning; those six are design terms.
 
 ## Clean architecture
 

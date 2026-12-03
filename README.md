@@ -231,19 +231,6 @@ Confirm the cause of a bug and leave one failing test on a branch — ported fro
 /plugin install diagnose
 ```
 
-### Deepen
-
-Survey a codebase for deepening opportunities — shallow modules, leaking seams, interfaces that are hard to test through — and hand the candidates to viz as a Mermaid report — ported from [mattpocock/skills](https://github.com/mattpocock/skills) (`improve-codebase-architecture`), MIT, Copyright (c) 2026 Matt Pocock:
-- **Scope rule**: follow the user's direction, else git-log hotspots, else widen; explorers scan for shallow modules, leaking seams, and interfaces that are hard to test through
-- **Explorers**: fan out over the scoped modules; each reports deepening candidates, not a rewrite
-- **Viz report**: candidates land as markdown plus Mermaid and are handed to viz to render
-- **Method hand-off**: a candidate worth narrowing further goes to the `method` skill; this skill ends at the report
-
-**Installation:**
-```bash
-/plugin install deepen
-```
-
 ### omp-quota
 
 Every omp provider's remaining quota inside the session, as a Claude Mod (needs Claude Code 2.1.287 or later):
@@ -358,7 +345,6 @@ cc-plugins/
 ├── audit/              skills: docs, tests · agents: docs-classifier, tests-tracer · scripts, tests
 ├── browser/            skills: browser · bin: search-mcp, zen-agent, open · lib · .mcp.json · package.json
 ├── calendar/          hooks: register (Claude Mod) · tests
-├── deepen/             skills: survey · agents: explorer · scripts, docs, tests
 ├── diagnose/           skills: diagnose, diagnose-now · docs, scripts, tests
 ├── fizzy/              skills: fizzy
 ├── games/             hooks: register (Claude Mod) · relay (Cloudflare Worker) · tests
