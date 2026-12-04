@@ -28,7 +28,7 @@ test('BandVisibility T1 a survey leaves the prompt area to the layers beneath', 
   expect(result).toEqual(BENEATH)
 })
 
-test('BandVisibility T2 no run of this repository in flight leaves the layers beneath alone', async () => {
+test('BandVisibility T2 no run of this session in flight leaves the layers beneath alone', async () => {
   expect(await handler()(fake({ board: null }), BAND, next)).toEqual(BENEATH)
 })
 

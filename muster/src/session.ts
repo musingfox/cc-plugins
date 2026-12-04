@@ -91,7 +91,8 @@ export function readClientSpec(layout: RunPaths): ClientSpec | undefined {
 }
 
 export async function runWorker(request: DispatchRequest, layout: RunPaths, opts: WorkerOptions = {}): Promise<void> {
-  const allowedHosts = resolveAllowedHosts(opts.env ?? process.env);
+  const env = opts.env ?? process.env;
+  const allowedHosts = resolveAllowedHosts(env);
   createRunDir(layout);
   mkdirSync(layout.cache);
   const wt = createWorkerWorktree({
@@ -111,6 +112,8 @@ export async function runWorker(request: DispatchRequest, layout: RunPaths, opts
         fenced: request.fenced,
         allowedHosts,
         repoRoot: request.repoRoot,
+        // The band and pane of this session show the run; Claude Code sets the variable in the coordinator's Bash.
+        ...(env.CLAUDE_CODE_SESSION_ID ? { coordinatorSession: env.CLAUDE_CODE_SESSION_ID } : {}),
         worktree: wt.worktree,
         branch: wt.branch,
         baseSha: wt.baseSha,

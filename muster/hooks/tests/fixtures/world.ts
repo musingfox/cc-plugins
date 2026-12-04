@@ -3,7 +3,7 @@ import { mock } from 'claude-code/testing'
 export const NOW = Date.parse('2026-10-20T10:02:05Z')
 export const HOME = '/home/u'
 export const RUNS = `${HOME}/.cache/muster/runs`
-export const ROOT = '/r'
+export const SESSION_ID = 'coordinator-1'
 export const SESSION = { surface: 'terminal', isInteractive: true, cwd: '/work' } as const
 
 type Entry = { name: string; kind: 'file' | 'dir' | 'other'; size: number; mtimeMs: number; isLink: boolean }
@@ -14,7 +14,7 @@ export const dir = (name: string): Entry => ({ name, kind: 'dir', size: 0, mtime
 export const file = (name: string): Entry => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })
 
 // A stand-in for the engine's $ handed straight to the board reader: the same reads, answered from the options and recorded.
-export function fakeEngine(options: { env?: Record<string, string | 'deny'>; root?: string; files?: Files; dirs?: Dirs } = {}) {
+export function fakeEngine(options: { env?: Record<string, string | 'deny'>; sessionId?: string; files?: Files; dirs?: Dirs } = {}) {
   const reads: string[] = []
   const lists: string[] = []
   const tails: string[] = []
@@ -33,7 +33,7 @@ export function fakeEngine(options: { env?: Record<string, string | 'deny'>; roo
         return value === 'deny' ? Promise.reject(new Error('denied')) : Promise.resolve(value)
       },
     },
-    session: { root: () => Promise.resolve(options.root ?? ROOT) },
+    session: { id: () => Promise.resolve(options.sessionId ?? SESSION_ID) },
     clock: { now: () => Promise.resolve(NOW) },
     fs: {
       read: (path: string) => answer(options.files ?? {}, path, reads),
@@ -54,14 +54,14 @@ function tailOf(files: Files, argv: readonly string[], record: string[]) {
 
 export const BENEATH = { type: 'Text', children: ['beneath'], part: { plugin: 'test' } }
 
-// A stub world beneath the band for the engine's own test body: env, clock, session root and the file reads are answered from the options, every read recorded.
-export function kitWorld(on: any, options: { env?: Record<string, string>; root?: string; files?: Files; dirs?: Dirs; beneath?: unknown; failing?: string[] } = {}) {
+// A stub world beneath the band for the engine's own test body: env, clock, session id and the file reads are answered from the options, every read recorded.
+export function kitWorld(on: any, options: { env?: Record<string, string>; sessionId?: string; files?: Files; dirs?: Dirs; beneath?: unknown; failing?: string[] } = {}) {
   mock.env(on, options.env ?? { HOME })
   const clock = mock.clock(on, { now: NOW })
   on('ui.render', { component: 'AbovePrompt' }, () => options.beneath ?? BENEATH)
-  const state = { rootDenied: false }
+  const state = { idDenied: false }
   on('session.start', ($: any, e: any) => ({ cwd: e.cwd }))
-  on('session.root', () => (state.rootDenied ? { deny: 'root unavailable' } : { value: options.root ?? ROOT }))
+  on('session.id', () => (state.idDenied ? { deny: 'id unavailable' } : { value: options.sessionId ?? SESSION_ID }))
   const files: Files = options.files ?? {}
   const dirs: Dirs = options.dirs ?? {}
   const reads: string[] = []

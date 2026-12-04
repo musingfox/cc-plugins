@@ -229,6 +229,15 @@ describe("WorkerSessionLoop", () => {
     expect(JSON.parse(readFileSync(without.meta, "utf8"))).not.toHaveProperty("issue");
   });
 
+  test("T7c: meta.json records the dispatching session from CLAUDE_CODE_SESSION_ID, and no field without it", async () => {
+    const dispatched = layoutFor("run-7d");
+    await runWorker(request(), dispatched, { env: envFor(scenario(), { CLAUDE_CODE_SESSION_ID: "coordinator-1" }), exit: () => {} });
+    expect(JSON.parse(readFileSync(dispatched.meta, "utf8")).coordinatorSession).toBe("coordinator-1");
+    const outside = layoutFor("run-7e");
+    await runWorker(request(), outside, { env: envFor(scenario()), exit: () => {} });
+    expect(JSON.parse(readFileSync(outside.meta, "utf8"))).not.toHaveProperty("coordinatorSession");
+  });
+
   test("T8: phase is running while a turn is in flight and question while a question is pending", async () => {
     const layout = layoutFor();
     const outside = join(home, "outside.txt");

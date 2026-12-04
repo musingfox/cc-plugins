@@ -5,8 +5,6 @@ import { activityOf, openQuestions, reportOf } from './tree-model.ts'
 const LIVE: ReadonlySet<RunState> = new Set(['starting', 'running', 'question', 'idle'])
 const COLLECT: ReadonlySet<RunState> = new Set(['done', 'blocked', 'malformed'])
 
-const trimSlashes = (path: string): string => path.replace(/\/+$/, '')
-
 function readText($: any, path: string): Promise<string | null> {
   return Promise.resolve($.fs.read(path)).then((text: unknown) => (typeof text === 'string' ? text : null), () => null)
 }
@@ -33,11 +31,11 @@ export async function runsRootOf($: any): Promise<string | null> {
   }
 }
 
-// Reads meta.json first and drops another repo's run before touching anything else. Null skips the run.
-async function runOf($: any, dir: string, name: string, root: string, now: number): Promise<RunRow | null> {
+// Reads meta.json first and drops a run another session dispatched before touching anything else. Null skips the run.
+async function runOf($: any, dir: string, name: string, session: string, now: number): Promise<RunRow | null> {
   try {
     const meta = objectOf(await readText($, `${dir}/meta.json`))
-    if (!meta || typeof meta.repoRoot !== 'string' || trimSlashes(meta.repoRoot) !== root) return null
+    if (!meta || meta.coordinatorSession !== session) return null
     const seconds = typeof meta.started === 'string' ? elapsedSeconds(meta.started, null, now) : null
     const phase = objectOf(await readText($, `${dir}/phase.json`))
     if (!phase || seconds === null) return null
@@ -65,15 +63,15 @@ async function runOf($: any, dir: string, name: string, root: string, now: numbe
   }
 }
 
-// Every readable run of this repository, whatever its state; null when the runs directory cannot be listed. Never throws.
+// Every readable run this session dispatched, whatever its state; null when the runs directory cannot be listed. Never throws.
 export async function readRuns($: any): Promise<RunRow[] | null> {
   try {
     const runsRoot = await runsRootOf($)
     if (runsRoot === null) return null
-    const root = trimSlashes(await $.session.root())
+    const session = await $.session.id()
     const now = await $.clock.now()
     const entries: { name: string; kind: string }[] = await $.fs.list(runsRoot)
-    const runs = await Promise.all(entries.filter((entry) => entry.kind === 'dir').map((entry) => runOf($, `${runsRoot}/${entry.name}`, entry.name, root, now)))
+    const runs = await Promise.all(entries.filter((entry) => entry.kind === 'dir').map((entry) => runOf($, `${runsRoot}/${entry.name}`, entry.name, session, now)))
     return runs.filter((run): run is RunRow => run !== null)
   } catch {
     return null
@@ -92,7 +90,7 @@ export function boardOf(runs: RunRow[] | null): Board | null {
   return { rows, collect: runs.filter((run) => COLLECT.has(run.state)).length }
 }
 
-// The runs of this repository in flight and how many wait to be collected; null when none is in flight. Never throws.
+// The runs this session dispatched in flight and how many wait to be collected; null when none is in flight. Never throws.
 export async function readBoard($: any): Promise<Board | null> {
   return boardOf(await readRuns($))
 }

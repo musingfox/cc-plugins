@@ -2,11 +2,11 @@ import { expect, test } from 'claude-code/testing'
 import { readRuns } from '../board.ts'
 import { groupByIssue } from '../tree-model.ts'
 import { stringsIn } from './fixtures/band.ts'
-import { NOW, RUNS, SESSION, dir, fakeEngine, kitWorld } from './fixtures/world.ts'
+import { dir, fakeEngine, kitWorld, NOW, RUNS, SESSION, SESSION_ID } from './fixtures/world.ts'
 import type { RunRow } from '../../types/index.d.ts'
 
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString()
-const meta = (extra: object = {}, repoRoot = '/r', started = ago(100)) => JSON.stringify({ name: 'x', repoRoot, started, ...extra })
+const meta = (extra: object = {}, coordinatorSession = SESSION_ID, started = ago(100)) => JSON.stringify({ name: 'x', repoRoot: '/r', coordinatorSession, started, ...extra })
 const phase = (value: object) => JSON.stringify(value)
 
 const PANE = {
@@ -30,23 +30,23 @@ const row = (name: string, extra: Partial<RunRow> = {}): RunRow => ({
   ...extra,
 })
 
-// a runs under issue I; b is done under I; c exited on the idle timeout with no issue; d belongs to another repository.
+// a runs under issue I; b is done under I; c exited on the idle timeout with no issue; another session dispatched d.
 const WORLD = {
   dirs: { [RUNS]: [dir('a'), dir('b'), dir('c'), dir('d')], [`${RUNS}/a`]: [], [`${RUNS}/b`]: [], [`${RUNS}/c`]: [], [`${RUNS}/d`]: [] },
   files: {
-    [`${RUNS}/a/meta.json`]: meta({ issue: 'https://example.com/I' }, '/r', ago(50)),
+    [`${RUNS}/a/meta.json`]: meta({ issue: 'https://example.com/I' }, SESSION_ID, ago(50)),
     [`${RUNS}/a/phase.json`]: phase({ phase: 'running', title: 'Build A' }),
-    [`${RUNS}/b/meta.json`]: meta({ issue: 'https://example.com/I' }, '/r', ago(200)),
+    [`${RUNS}/b/meta.json`]: meta({ issue: 'https://example.com/I' }, SESSION_ID, ago(200)),
     [`${RUNS}/b/phase.json`]: phase({ phase: 'idle', title: 'Build B' }),
     [`${RUNS}/b/REPORT.md`]: 'DONE\nok',
     [`${RUNS}/c/meta.json`]: meta(),
     [`${RUNS}/c/phase.json`]: phase({ phase: 'exited', reason: 'idle-timeout', title: 'Probe C' }),
-    [`${RUNS}/d/meta.json`]: meta({ issue: 'https://example.com/I' }, '/other'),
+    [`${RUNS}/d/meta.json`]: meta({ issue: 'https://example.com/I' }, 'other-session'),
     [`${RUNS}/d/phase.json`]: phase({ phase: 'running' }),
   },
 }
 
-test('DispatchTree T1 every run of this repository is read whatever its state, with its issue and exit reason', async () => {
+test('DispatchTree T1 every run this session dispatched is read whatever its state, with its issue and exit reason', async () => {
   const runs = await readRuns(fakeEngine(WORLD).$)
   expect(runs?.map((run) => [run.name, run.state, run.issue, run.exitReason])).toEqual([
     ['a', 'running', 'https://example.com/I', null],
@@ -71,7 +71,7 @@ test('DispatchTree T2 runs group by issue, issues sorted with the no-issue group
   expect(groupByIssue([])).toEqual([])
 })
 
-test('DispatchTree T4 /muster-runs opens the pane, which lists this repository\'s runs under their issues', async ($, on) => {
+test('DispatchTree T4 /muster-runs opens the pane, which lists this session\'s runs under their issues', async ($, on) => {
   const w = kitWorld(on, WORLD)
   const opened: unknown[] = []
   on('command.register', () => ({ value: { command: 'muster-runs' } }))
@@ -93,14 +93,14 @@ test('DispatchTree T4 /muster-runs opens the pane, which lists this repository\'
   expect(text.indexOf('a')).toBeLessThan(text.indexOf('(no issue)'))
   expect(joined).toContain('Probe C |  → idle-timeout')
   expect(joined).toContain('√')
-  expect(joined).not.toContain('/other')
+  expect(joined).not.toContain('(no title yet)')
 })
 
 test('DispatchTree T5 with no runs the pane says so instead of drawing an empty tree', async ($, on) => {
   const w = kitWorld(on, { dirs: { [RUNS]: [] } })
   await $.session.start(SESSION)
   await w.clock.settle()
-  expect(stringsIn(await $.ui.render(PANE)).join(' ')).toContain('No muster runs in this repository.')
+  expect(stringsIn(await $.ui.render(PANE)).join(' ')).toContain('No muster runs from this session.')
 })
 
 test('a run first listed in flight opens no pane', async ($, on) => {

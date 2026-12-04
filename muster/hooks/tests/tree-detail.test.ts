@@ -2,11 +2,11 @@ import { expect, test } from 'claude-code/testing'
 import { readDetail } from '../board.ts'
 import { activityOf, arrowTarget, askKey, drawnKeys, isOpenable, issueKey, openKey, openQuestions, reportOf, runKey } from '../tree-model.ts'
 import { stringsIn } from './fixtures/band.ts'
-import { NOW, RUNS, SESSION, dir, fakeEngine, file, kitWorld } from './fixtures/world.ts'
+import { dir, fakeEngine, file, kitWorld, NOW, RUNS, SESSION, SESSION_ID } from './fixtures/world.ts'
 import type { RunRow, TreeGroup } from '../../types/index.d.ts'
 
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString()
-const meta = (extra: object = {}, started = ago(100)) => JSON.stringify({ name: 'x', repoRoot: '/r', started, ...extra })
+const meta = (extra: object = {}, started = ago(100)) => JSON.stringify({ name: 'x', repoRoot: '/r', coordinatorSession: SESSION_ID, started, ...extra })
 const line = (value: object) => JSON.stringify(value)
 const toolTitle = (title: string | null) =>
   line({ t: 't', dir: 'in', msg: { method: 'session/update', params: { update: { sessionUpdate: 'tool_call_update', title } } } })

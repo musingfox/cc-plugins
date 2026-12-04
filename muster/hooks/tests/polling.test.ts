@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 import { BAND, stringsIn } from './fixtures/band.ts'
-import { NOW, RUNS, SESSION, dir, file, kitWorld } from './fixtures/world.ts'
+import { NOW, RUNS, SESSION, SESSION_ID, dir, file, kitWorld } from './fixtures/world.ts'
 
 const RUN = `${RUNS}/inline-help`
-const meta = JSON.stringify({ name: 'inline-help', repoRoot: '/r', started: new Date(NOW - 125_000).toISOString() })
+const meta = JSON.stringify({ name: 'inline-help', repoRoot: '/r', coordinatorSession: SESSION_ID, started: new Date(NOW - 125_000).toISOString() })
 const phase = (value: string) => JSON.stringify({ phase: value, title: 'Add a login form', plan: { done: 2, total: 5 } })
 const world = (on: any, phaseValue = 'running', extra: object = {}) =>
   kitWorld(on, {
@@ -57,14 +57,14 @@ test('BandPolling T4 a read that never settles does not hold the start, and a ti
   expect(runListings(w)).toBe(1)
 })
 
-test('BandPolling T5 a root that is denied on a tick is retried on the next one', async ($, on) => {
+test('BandPolling T5 a session id that is denied on a tick is retried on the next one', async ($, on) => {
   const w = world(on)
-  w.state.rootDenied = true
+  w.state.idDenied = true
   await $.session.start(SESSION)
   await w.clock.settle()
   await w.clock.advance(5000)
   await w.clock.settle()
-  w.state.rootDenied = false
+  w.state.idDenied = false
   await w.clock.advance(5000)
   await w.clock.settle()
   expect(await rowText($)).toContain('inline-help')

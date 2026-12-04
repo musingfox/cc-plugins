@@ -162,7 +162,7 @@ async function drawTree($: any, e: any) {
   const onTerminal = e.surface === 'terminal'
   const groups = await read($, tree)
   if (groups === null) return Text({ dimColor: true, children: ['No muster runs could be read yet: the runs directory is missing, unreadable, or still loading.'] })
-  if (groups.length === 0) return Text({ dimColor: true, children: ['No muster runs in this repository.'] })
+  if (groups.length === 0) return Text({ dimColor: true, children: ['No muster runs from this session.'] })
   const { folded, selected, detail: found } = await read($, view)
   // A Button label wraps instead of truncating, and a wrapped header pushes its count and open Button off the row.
   const labelWidth = Math.max(12, (typeof e.props?.bodyColumns === 'number' ? e.props.bodyColumns : 80) - 16)
@@ -212,7 +212,7 @@ export function register(on: On) {
     // Not awaited: a read that never settles must not hold the session's start.
     void poll($).catch(() => {})
     try {
-      await $.command.register({ name: 'muster-runs', description: "Show this repository's muster runs grouped by issue" })
+      await $.command.register({ name: 'muster-runs', description: "Show the muster runs this session dispatched, grouped by issue" })
     } catch {
       // A refused /muster-runs leaves the band working. /muster itself is refused: the engine reserves it for the plugin's /muster:muster skill.
     }

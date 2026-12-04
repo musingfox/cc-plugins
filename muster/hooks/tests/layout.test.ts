@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { BAND, handlerOf, nodesOf, stringsIn } from './fixtures/band.ts'
-import { BENEATH, NOW, RUNS, SESSION, dir, file, kitWorld } from './fixtures/world.ts'
+import { BENEATH, dir, file, kitWorld, NOW, RUNS, SESSION, SESSION_ID } from './fixtures/world.ts'
 
 const row = (over: object) => ({ name: 'inline-help', state: 'running', title: 'Add a login form', plan: { done: 2, total: 5 }, tools: 0, cost: 5.7291, seconds: 125, ...over })
 
@@ -101,7 +101,7 @@ for (const title of ['ok\rbad\u001b[31m', 'x'.repeat(11000), 'Fix\u0085 the pars
     const RUN = `${RUNS}/r`
     kitWorld(on, {
       dirs: { [RUNS]: [dir('r')], [RUN]: [file('phase.json')] },
-      files: { [`${RUN}/meta.json`]: JSON.stringify({ name: 'r', repoRoot: '/r', started: new Date(NOW - 125000).toISOString() }), [`${RUN}/phase.json`]: JSON.stringify({ phase: 'running', title }) },
+      files: { [`${RUN}/meta.json`]: JSON.stringify({ name: 'r', repoRoot: '/r', coordinatorSession: SESSION_ID, started: new Date(NOW - 125000).toISOString() }), [`${RUN}/phase.json`]: JSON.stringify({ phase: 'running', title }) },
     })
     await $.session.start(SESSION)
     const ui = await $.ui.mount({ plugin: 'muster', surface: 'terminal', component: 'AbovePrompt', props: BAND.props } as any)
