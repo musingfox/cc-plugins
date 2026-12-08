@@ -12,6 +12,8 @@ import { createProgressWriter, createReplyReader } from "./progress";
 import { createRunDir, readPhase, writeAtomic, writePhase, type Phase, type RunPaths } from "./layout";
 import { copyDeps } from "./deps";
 import { writeTurnReport } from "./report";
+import { appendLog, identityOf, readMeta, runIdentity, str } from "./run-log";
+import { readStatus } from "./status";
 import { createTerminator, killGraceMs, type TerminatorState } from "./termination";
 import { DEFAULT_ALLOWED_HOSTS, resolveAllowedHosts, workerTempDirs } from "./sandbox";
 import { createWorkerWorktree, fetchBranchBack } from "./worktree";
@@ -63,6 +65,14 @@ export function recordFetch(layout: RunPaths, result: ReturnType<typeof fetchBra
   const head = kept ?? (result.ok ? result.sha : undefined);
   writePhase(layout, { fetched: true, fetchError: result.ok ? undefined : result.error, head, ...extra });
 }
+
+const readText = (path: string): string | null => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
@@ -141,7 +151,7 @@ export async function runWorker(request: DispatchRequest, layout: RunPaths, opts
     fenced: request.fenced,
     allowedHosts,
   };
-  await runTurn(layout, spec, { prompt, observe }, opts);
+  await runTurn(layout, spec, { prompt, observe, kind: "run", text: request.ticket }, opts);
 }
 
 // Runs one follow-up turn in a new client that resumes the run's session. The caller has claimed the run:
@@ -149,13 +159,19 @@ export async function runWorker(request: DispatchRequest, layout: RunPaths, opts
 export async function resumeWorker(layout: RunPaths, spec: ClientSpec, text: string, opts: WorkerOptions = {}): Promise<void> {
   const prior = readPhase(layout);
   const observe = createProgressWriter(layout, "", prior);
-  await runTurn(layout, spec, { prompt: buildFollowup({ text }), observe, resume: prior?.sessionId as string }, opts);
+  await runTurn(
+    layout,
+    spec,
+    { prompt: buildFollowup({ text }), observe, resume: prior?.sessionId as string, kind: "followup", text },
+    opts,
+  );
 }
 
 async function runTurn(
   layout: RunPaths,
   spec: ClientSpec,
-  turn: { prompt: string; observe: (params: unknown) => void; resume?: string },
+  // text is the ticket or follow-up as given; prompt is what the agent is sent.
+  turn: { prompt: string; observe: (params: unknown) => void; resume?: string; kind: "run" | "followup"; text: string },
   opts: WorkerOptions,
 ): Promise<void> {
   const env = opts.env ?? process.env;
@@ -166,8 +182,46 @@ async function runTurn(
     recordFetch(layout, result, extra);
   };
 
+  const startedAt = Date.now();
+  appendLog(layout, "turn-start", () => {
+    const meta = readMeta(layout);
+    return {
+      ...identityOf(meta, readPhase(layout)),
+      kind: turn.kind,
+      text: turn.text,
+      repo: spec.repoRoot,
+      base: str(meta.baseSha),
+      model: spec.model,
+      effort: spec.effort ?? null,
+      issue: str(meta.issue),
+      fenced: spec.fenced,
+    };
+  });
+  // Written once per turn, after the report and the exited phase, whether the turn ended normally or the terminator ended it.
+  let ended = false;
+  const logTurnEnd = () => {
+    if (ended) return;
+    ended = true;
+    appendLog(layout, "turn-end", () => {
+      const phase = readPhase(layout);
+      const models = strings(phase?.models);
+      return {
+        ...runIdentity(layout),
+        state: readStatus(layout.runDir).state,
+        reason: str(phase?.reason),
+        detail: str(phase?.detail),
+        report: readText(layout.report),
+        durationMs: Date.now() - startedAt,
+        cost: typeof phase?.cost === "number" ? phase.cost : null,
+        tools: typeof phase?.tools === "number" ? phase.tools : null,
+        models: Array.isArray(phase?.models) ? models : null,
+        head: str(phase?.head),
+      };
+    });
+  };
+
   const state: TerminatorState = {};
-  const term = createTerminator({ layout, state, env, exit, fetchBack: () => fetchBack() });
+  const term = createTerminator({ layout, state, env, exit, fetchBack: () => fetchBack(), onEnded: logTurnEnd });
 
   let channel: Channel;
   try {
@@ -228,6 +282,7 @@ async function runTurn(
       trackPending: term.trackPending,
       terminate: term.terminate,
       logDecision,
+      record: (entry) => appendLog(layout, "permission", () => ({ ...runIdentity(layout), ...entry })),
       env,
     }),
   );
@@ -271,5 +326,6 @@ async function runTurn(
     process.stderr.write(`muster: fetch-back failed: ${(e as Error).message}\n`);
     writePhase(layout, { phase: "exited", reason: TURN_ENDED, stopReason: result?.stopReason, models });
   }
+  logTurnEnd();
   exit(0);
 }

@@ -15,6 +15,8 @@ export type Phase = Record<string, unknown>;
 
 export interface RunPaths {
   name: string;
+  // The lasting log in muster's base directory, beside runs/; clean never removes it.
+  log: string;
   runDir: string;
   worktree: string;
   cache: string;
@@ -37,6 +39,7 @@ export function runPaths(name: string, env: Env): RunPaths {
   const runDir = join(base, "runs", name);
   return {
     name,
+    log: join(base, "log.jsonl"),
     runDir,
     worktree: join(runDir, "worktree"),
     cache: join(runDir, "cache"),

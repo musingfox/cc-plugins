@@ -131,7 +131,7 @@ bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts stop NAME
 
 ## Cleanup
 
-As soon as the run's turn has ended, a `done` run included, remove its run directory with `clean`; this deletes the worktree, the event log and the report. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review.
+As soon as the run's turn has ended, a `done` run included, remove its run directory with `clean`; this deletes the worktree, the event log and the report. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review. `log.jsonl`, muster's lasting log of runs in its base directory beside `runs/`, stays.
 
 ```
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts clean NAME

@@ -16,6 +16,13 @@ const MAX_RAW_STRING = 4000;
 type ToolCallRequest = ToolCall & { toolCallId?: string; title?: string };
 type PermissionParams = { sessionId?: string; toolCall?: ToolCallRequest; options?: PermissionOption[] };
 type Verdict = { decision: "allow" | "deny"; by: "answer" | "answer-invalid" };
+export type PermissionRecord = {
+  kind: string | null;
+  decision: "allow" | "deny" | "cancelled";
+  by: "policy" | "answer" | "answer-invalid" | "terminated";
+  host: string | null;
+  waitedMs: number;
+};
 type Settled = { kind: "answer"; text: string } | { kind: "terminated" };
 
 export type PermissionHandlerOptions = {
@@ -27,6 +34,8 @@ export type PermissionHandlerOptions = {
   trackPending: (cancel: () => void) => () => void;
   terminate: (reason: Reason, detail?: string) => Promise<number>;
   logDecision: (msg: object) => Promise<void>;
+  // Called when a request is refused by policy, or put as a question and settled; a policy allow is not recorded.
+  record?: (entry: PermissionRecord) => void;
   env?: { MUSTER_POLL_MS?: string; MUSTER_QUESTION_TIMEOUT_MS?: string };
   allowedHosts?: readonly string[];
 };
@@ -97,6 +106,7 @@ function lastQuestion(runDir: string): number {
 
 export function createPermissionHandler(opts: PermissionHandlerOptions) {
   const { layout, worktreeReal, fenced, trackPending, terminate, logDecision } = opts;
+  const record = opts.record ?? (() => {});
   const pathContext: PathContext = { ...opts.pathContext, worktreeReal };
   const env = opts.env ?? process.env;
   const poll = pollMs(env);
@@ -124,10 +134,14 @@ export function createPermissionHandler(opts: PermissionHandlerOptions) {
     const req = (params ?? {}) as PermissionParams;
     const toolCall: ToolCallRequest = req.toolCall ?? { kind: "other" };
     const options = Array.isArray(req.options) ? req.options : [];
+    const kind = typeof toolCall.kind === "string" ? toolCall.kind : null;
     if (options.length === 0) return { outcome: { outcome: "cancelled" } };
 
     const network = decideNetwork(toolCall, toolCall.kind === "fetch" ? allowedHosts : []);
     if (network) {
+      if (network.decision === "deny") {
+        record({ kind, decision: "deny", by: "policy", host: network.host ?? null, waitedMs: 0 });
+      }
       await logDecision({ decision: network.decision, by: "policy", ...(network.host ? { host: network.host } : {}) });
       return { outcome: chooseOutcome(options, network.decision) };
     }
@@ -153,12 +167,16 @@ export function createPermissionHandler(opts: PermissionHandlerOptions) {
     writeAtomic(layout.question(n), JSON.stringify(question, null, 2) + "\n");
     writePhase(layout, { phase: "question" });
 
+    const asked = Date.now();
     const settled = await awaitAnswerWithin(waitForAnswer(n), n, terminate, questionTimeoutMs(env));
+    const waitedMs = Date.now() - asked;
     if (settled.kind === "terminated") {
+      record({ kind, decision: "cancelled", by: "terminated", host: null, waitedMs });
       await logDecision({ decision: "cancelled", by: "terminated" });
       return { outcome: { outcome: "cancelled" } };
     }
     const verdict = parseAnswer(settled.text);
+    record({ kind, decision: verdict.decision, by: verdict.by, host: null, waitedMs });
     await logDecision({ decision: verdict.decision, by: verdict.by });
     return { outcome: chooseOutcome(options, verdict.decision) };
   };

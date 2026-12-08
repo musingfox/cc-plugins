@@ -22,6 +22,8 @@ export type TerminatorOptions = {
   env?: Env;
   exit?: (code: number) => void;
   fetchBack?: () => void;
+  // Called once the report and the exited phase are written, before the exit.
+  onEnded?: () => void;
 };
 
 function positiveMs(name: string, raw: string | undefined, fallback: number): number {
@@ -123,6 +125,7 @@ export function createTerminator(opts: TerminatorOptions) {
       log(`phase write failed: ${(e as Error).message}`);
     }
 
+    opts.onEnded?.();
     const code = reason === "stopped" ? 0 : 1;
     exit(code);
     return code;
