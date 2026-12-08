@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRunDir, runPaths, writePhase } from "../src/layout.ts";
 import { statusVerb } from "../src/verbs/status.ts";
@@ -220,5 +220,25 @@ describe("DocsDescribeBand", () => {
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
+  });
+
+  test("T6: the contract-check agent carries its five pinned frontmatter values", () => {
+    const agent = readFileSync(join(MUSTER_ROOT, "agents", "contract-check.md"), "utf8");
+    const fm = frontmatter(agent);
+    expect(fm.name).toBe("contract-check");
+    expect(fm.model).toBe("opus");
+    expect(fm.effort).toBe("high");
+    expect(fm.tools).toBe("Read, Grep, Glob, Bash");
+    expect(fm.omitClaudeMd).toBe("true");
+  });
+
+  test("T7: the skill has Check the ticket before Dispatch, naming the agent that exists", () => {
+    const text = body(SKILL);
+    const check = text.indexOf("\n## Check the ticket\n");
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(text.indexOf("\n## Dispatch\n"));
+    const section = text.slice(check, text.indexOf("\n## Dispatch\n"));
+    expect(section).toContain("muster:contract-check");
+    expect(existsSync(join(MUSTER_ROOT, "agents", "contract-check.md"))).toBe(true);
   });
 });

@@ -9,6 +9,18 @@ Each worker is a Claude session in its own clone of the repository (called the w
 
 Requires Bun, Node 22 or later, and git. `run` starts each worker through the ACP adapter `@agentclientprotocol/claude-agent-acp`, which `bunx` fetches from registry.npmjs.org at the version pinned in `src/launch.ts`; the adapter declares Node 22 or later, and `bunx` runs it under `node`. Check with `bun --version` and `node --version` before the first dispatch.
 
+## Check the ticket
+
+Before `run`, write the ticket to a file and dispatch the `muster:contract-check` agent on it once. Give it the ticket's path, the repository's path and the base commit, and nothing from your conversation: what you know and the ticket does not say is what it is there to miss. Skip the check for a mechanical change, for a follow-up, and when you have no Agent tool.
+
+Its findings are advice, a `BLOCK` included. Check each `BLOCK` against the source it cites:
+
+- It holds: amend the ticket.
+- It does not hold: dispatch as the ticket stands, and say why in your next report to the person.
+- It needs a choice that is the person's to make: ask them before you dispatch.
+
+Do not run the check again on the amended ticket.
+
 ## Dispatch
 
 Dispatch blocks until the worker's first turn ends, so start it with `Bash(run_in_background: true)`. The client exits with the turn: the worker's background processes end with it, and nothing waits for a follow-up. `--model` takes one of these values; pick by the shape of the ticket, and go one step up when in doubt:
