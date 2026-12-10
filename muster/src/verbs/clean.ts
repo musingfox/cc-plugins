@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { type Env, readPhase, runPaths, type RunPaths } from "../layout";
-import { appendLog, identityOf, readMeta, str } from "../run-log";
+import { appendLog, identityOf, projectOf, readMeta, str } from "../run-log";
 import { pidAlive, readStatus } from "../status";
 import { git } from "../worktree";
 import type { VerbResult } from "./status";
@@ -69,18 +69,19 @@ function settleCleanedRun(name: string, repo: string, env: Env): VerbResult {
   const settled = settleBranch(top.stdout, name);
   if (!settled) return refuse(`no such run or branch: ${name}`);
   // With the run directory gone, nothing of the run is known but its name and the repository.
-  const unknown = { started: null, session: null, coordinatorSession: null, state: null, base: null };
+  const unknown = { started: null, session: null, coordinatorSession: null, project: projectOf(top.stdout), state: null, base: null };
   logClean(runPaths(name, env), top.stdout, unknown, settled);
   return { exitCode: 0, stdout: `${settled.fate}\n`, stderr: "" };
 }
 
-type Known = { started: string | null; session: string | null; coordinatorSession: string | null; state: string | null; base: string | null };
+type Known = { started: string | null; session: string | null; coordinatorSession: string | null; project: string | null; state: string | null; base: string | null };
 
 function logClean(p: RunPaths, repo: string, known: Known, settled: Settled | undefined): void {
   appendLog(p, "clean", () => ({
     started: known.started,
     session: known.session,
     coordinatorSession: known.coordinatorSession,
+    project: known.project,
     state: known.state,
     repo,
     base: known.base,

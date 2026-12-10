@@ -1,11 +1,37 @@
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { readPhase, type RunPaths } from "./layout";
+import { git } from "./worktree";
 
 type Json = Record<string, unknown>;
 
 // What every line says of its run; a value that is not known is null, never a missing key.
-export type RunIdentity = { started: string | null; session: string | null; coordinatorSession: string | null };
+export type RunIdentity = { started: string | null; session: string | null; coordinatorSession: string | null; project: string | null };
+
+// The main working tree of the repository `repo` belongs to, symlinks resolved as `repo` is, so a main checkout's project
+// equals its repo. In a linked worktree git lists the main working tree first in `worktree list`; in the main working tree
+// itself that listing names the git directory when .git is a symlink or lives elsewhere (--separate-git-dir), so there the
+// top level is used. Null when it cannot be told: no such path, git failing, or a bare repository (marked bare in the list).
+export function projectOf(repo: string | null): string | null {
+  if (repo === null) return null;
+  try {
+    const dirs = git(repo, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"]);
+    if (!dirs.ok) return null;
+    const [gitDir, commonDir] = dirs.stdout.split("\n");
+    if (gitDir !== undefined && commonDir !== undefined && realpathSync(gitDir) === realpathSync(commonDir)) {
+      const top = git(repo, ["rev-parse", "--show-toplevel"]);
+      if (top.ok) return realpathSync(top.stdout);
+    }
+    const listed = git(repo, ["worktree", "list", "--porcelain"]);
+    if (!listed.ok) return null;
+    const first = listed.stdout.split("\n\n")[0]!.split("\n");
+    const path = first.find((l) => l.startsWith("worktree "));
+    if (path === undefined || first.includes("bare")) return null;
+    return realpathSync(path.slice("worktree ".length));
+  } catch {
+    return null;
+  }
+}
 
 function readObject(file: string): Json {
   try {
@@ -23,7 +49,11 @@ export function readMeta(layout: RunPaths): Json {
 }
 
 export function identityOf(meta: Json, phase: Json | undefined): RunIdentity {
-  return { started: str(meta.started), session: str(phase?.sessionId), coordinatorSession: str(meta.coordinatorSession) };
+  return {
+    started: str(meta.started),
+    session: str(phase?.sessionId), coordinatorSession: str(meta.coordinatorSession),
+    project: projectOf(str(meta.repoRoot)),
+  };
 }
 
 export function runIdentity(layout: RunPaths): RunIdentity {

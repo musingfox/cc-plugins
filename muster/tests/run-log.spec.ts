@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { readPhase, runPaths, type RunPaths } from "../src/layout";
 import { runWorker, type DispatchRequest } from "../src/session";
 import { readStatus } from "../src/status";
+import { projectOf } from "../src/run-log";
 import { cleanVerb } from "../src/verbs/clean";
 import { followupVerb } from "../src/verbs/followup";
 import { commitFile, git } from "./support/repo";
@@ -19,6 +20,7 @@ let repo: string;
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "muster-run-log-"));
+  home = realpathSync(home);
   repo = join(home, "repo");
   mkdirSync(repo);
   git(repo, ["init", "-q", "-b", "main"]);
@@ -80,7 +82,7 @@ function request(ticket = "Write the hello file\nsecond line  "): DispatchReques
   return { ticket, model: "claude-haiku-5-5", effort: "high", issue: "https://example.test/issues/7", repoRoot: repo, baseRef: "HEAD", fenced: true };
 }
 
-const BASE_KEYS = ["t", "event", "run", "started", "session", "coordinatorSession"];
+const BASE_KEYS = ["t", "event", "run", "started", "session", "coordinatorSession", "project"];
 
 // Runs fn with process.stderr.write captured.
 async function captureStderr<T>(fn: () => Promise<T> | T): Promise<{ value: T; stderr: string }> {
@@ -228,7 +230,7 @@ describe("RunLog", () => {
     await run;
     let perms = events("permission");
     expect(perms).toHaveLength(1);
-    expect(perms[0]).toMatchObject({ run: "a1", kind: "edit", decision: "allow", by: "answer", host: null, session: "sess-1", coordinatorSession: null });
+    expect(perms[0]).toMatchObject({ run: "a1", kind: "edit", decision: "allow", by: "answer", host: null, session: "sess-1", coordinatorSession: null, project: repo });
     expect(perms[0].waitedMs).toBeGreaterThanOrEqual(50);
     expect(readLog().map((l) => l.event)).toEqual(["turn-start", "permission", "turn-end"]);
     // Nothing of the request itself is logged.
@@ -259,7 +261,7 @@ describe("RunLog", () => {
     writeFileSync(layout.answer(1), JSON.stringify({ decision: "deny" }));
     await run;
     const perm = events("permission")[0];
-    expect(Object.keys(perm).sort()).toEqual(["by", "coordinatorSession", "decision", "event", "host", "kind", "run", "session", "started", "t", "waitedMs"]);
+    expect(Object.keys(perm).sort()).toEqual(["by", "coordinatorSession", "decision", "event", "host", "kind", "project", "run", "session", "started", "t", "waitedMs"]);
     expect(perm).toMatchObject({ kind: "execute", decision: "deny", by: "answer", host: null });
     const raw = readFileSync(logPath(), "utf8");
     // An execute request with a command is allowed by policy; the empty command is what reaches the coordinator.
@@ -367,12 +369,104 @@ describe("RunLog", () => {
       started: null,
       session: null,
       coordinatorSession: null,
+      project: git(repo, ["rev-parse", "--show-toplevel"]),
       state: null,
       repo: git(repo, ["rev-parse", "--show-toplevel"]),
       base: null,
       head: tip,
       landed: true,
     });
+  });
+
+  test("L9a: a run from a main checkout logs project equal to repo on every line", async () => {
+    const layout = await firstTurn("a1");
+    cleanVerb("a1", env());
+    const lines = readLog();
+    expect(lines.map((l) => l.event)).toEqual(["turn-start", "turn-end", "clean"]);
+    const main = realpathSync(repo);
+    for (const l of lines) expect(l.project).toBe(main);
+    expect(lines[0].repo).toBe(main);
+    expect(existsSync(layout.runDir)).toBe(false);
+  });
+
+  test("L9b: a run whose repo is a linked worktree logs the main checkout as project", async () => {
+    const linked = join(home, "linked");
+    git(repo, ["worktree", "add", "-q", "-b", "side", linked]);
+    const main = realpathSync(repo);
+    await firstTurn("a1", scenario({ replies: ["DONE\nfirst"] }), { ...request(), repoRoot: realpathSync(linked) });
+    cleanVerb("a1", env());
+    const lines = readLog();
+    expect(lines.map((l) => l.event)).toEqual(["turn-start", "turn-end", "clean"]);
+    for (const l of lines) expect(l.project).toBe(main);
+    expect(lines[0].repo).toBe(realpathSync(linked));
+    expect(lines[2].repo).toBe(realpathSync(linked));
+  });
+
+  test("L9c: clean --repo given a linked worktree logs the main checkout as project", async () => {
+    const linked = join(home, "linked");
+    git(repo, ["worktree", "add", "-q", "-b", "side", linked]);
+    git(repo, ["branch", "muster/a1", "HEAD"]);
+    expect(cleanVerb("a1", env(), linked).exitCode).toBe(0);
+    const line = events("clean").at(-1)!;
+    expect(line.project).toBe(realpathSync(repo));
+    expect(line.repo).toBe(realpathSync(linked));
+  });
+
+  test("L9d: a repo path that no longer exists logs project null and still writes the line", async () => {
+    await firstTurn("a1");
+    rmSync(repo, { recursive: true, force: true });
+    await followupVerb("a1", "next", env(), { env: agentEnv(scenario({ replies: ["DONE\nsecond"] })), exit: () => {} });
+    const lines = readLog();
+    expect(lines.map((l) => l.event)).toEqual(["turn-start", "turn-end", "turn-start", "turn-end"]);
+    expect(lines.map((l) => l.project)).toEqual([repo, repo, null, null]);
+    for (const l of lines) expect(l).toHaveProperty("project");
+  });
+
+  test("L9e: project resolves symlinks and is null for a missing path", () => {
+    symlinkSync(repo, join(home, "alias"));
+    expect(projectOf(join(home, "alias"))).toBe(repo);
+    expect(projectOf(join(home, "nope"))).toBeNull();
+    expect(projectOf(null)).toBeNull();
+  });
+
+  test("L9f: a main checkout whose .git is a symlink to another directory has itself as project", () => {
+    const checkout = join(home, "linkgit");
+    const target = join(home, "elsewhere", "gitdir");
+    mkdirSync(checkout);
+    git(checkout, ["init", "-q", "-b", "main"]);
+    mkdirSync(dirname(target));
+    renameSync(join(checkout, ".git"), target);
+    symlinkSync(target, join(checkout, ".git"));
+    expect(projectOf(checkout)).toBe(checkout);
+  });
+
+  test("L9g: a checkout made with --separate-git-dir has itself as project", () => {
+    const checkout = join(home, "sep");
+    mkdirSync(checkout);
+    git(checkout, ["init", "-q", "-b", "main", "--separate-git-dir", join(home, "sep-git")]);
+    expect(projectOf(checkout)).toBe(checkout);
+  });
+
+  test("L9h: a worktree of a bare repository has null project, whether the bare repository is <dir>/.git or not", () => {
+    for (const bare of [join(home, "plain.git"), join(home, "holder", ".git")]) {
+      mkdirSync(dirname(bare), { recursive: true });
+      git(home, ["clone", "-q", "--bare", repo, bare]);
+      const wt = join(home, `wt-${basename(dirname(bare))}`);
+      git(bare, ["worktree", "add", "-q", "--detach", wt]);
+      expect(projectOf(bare)).toBeNull();
+      expect(projectOf(wt)).toBeNull();
+    }
+  });
+
+  test("L9i: a submodule has its own top-level path as project", () => {
+    const sub = join(home, "subsrc");
+    mkdirSync(sub);
+    git(sub, ["init", "-q", "-b", "main"]);
+    git(sub, ["config", "commit.gpgsign", "false"]);
+    git(sub, ["-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "s"]);
+    git(repo, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "mod"]);
+    git(join(repo, "mod"), ["config", "core.hooksPath", "/dev/null"]);
+    expect(projectOf(join(repo, "mod"))).toBe(join(repo, "mod"));
   });
 
   test("L10: a clean or follow-up that is refused writes nothing", async () => {
