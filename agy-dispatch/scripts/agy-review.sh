@@ -8,23 +8,17 @@
 # Env:  AGY_REVIEW_MODEL (default claude-opus-5-5-high), AGY_REVIEW_TIMEOUT (default 540s,
 #       under the Bash tool's 600 s ceiling so a timeout still reaches exit 5).
 #
-# Only the agy binary is run. Its credentials are never read: sign-in is checked
-# with agy login --status, because agy -p without a login waits for a browser
-# sign-in instead of failing.
+# Only the agy binary is run; its credentials are never read.
 
 set -uo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 SCHEMA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/review-schema.json"
 MODEL="${AGY_REVIEW_MODEL:-claude-opus-5-5-high}"
 TIMEOUT="${AGY_REVIEW_TIMEOUT:-540s}"
 
-die() { echo "agy-review: $2" >&2; exit "$1"; }
-
-command -v agy >/dev/null 2>&1 || die 1 "agy not found on PATH (expected ~/.local/bin/agy)"
-command -v jq >/dev/null 2>&1 || die 1 "jq not found on PATH"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || die 1 "not inside a git repository"
-
-agy login --status >/dev/null 2>&1 </dev/null || die 3 "agy is not signed in; run 'agy login' in a terminal, then retry"
+preflight
 
 [ $# -eq 0 ] && set -- HEAD
 # The diff goes to agy as a file, not in argv, where any local process could read it.
@@ -37,14 +31,7 @@ if [ ! -s "$tmp/change.diff" ]; then
   exit 0
 fi
 
-snapshot() (
-  cd "$root" || exit 1
-  git rev-parse -q --verify HEAD
-  git status --porcelain=v1 -uall
-  git diff --no-ext-diff --binary HEAD | git hash-object --stdin
-  git ls-files -o --exclude-standard -z | xargs -0 git hash-object --
-)
-before="$(snapshot)"
+before="$(snapshot "$root")"
 
 prompt="You are reviewing a code change in the repository at $root. Do not modify any file.
 The change is the output of: git diff $*. Read it from $tmp/change.diff first.
@@ -57,17 +44,10 @@ the problem, and a severity (critical, major, minor, nit). Return an empty findi
   --json-schema "$SCHEMA" --print-timeout "$TIMEOUT" </dev/null >"$tmp/out" 2>"$tmp/err")
 rc=$?
 
-after="$(snapshot)"
+after="$(snapshot "$root")"
 [ "$before" = "$after" ] || die 6 "the working tree changed during the agy run; inspect git status before trusting anything"
 
-status="$(jq -r '.status // empty' "$tmp/out" 2>/dev/null)"
-if [ "$rc" -ne 0 ] || [ "$status" != "SUCCESS" ]; then
-  reason="$(jq -r '.error // empty' "$tmp/out" 2>/dev/null)"
-  [ -n "$reason" ] || reason="$(tail -n 3 "$tmp/err" | tr '\n' ' ')"
-  grep -q 'RESOURCE_EXHAUSTED' "$tmp/err" &&
-    die 4 "agy quota exhausted for $MODEL: $reason (see agy usage)"
-  die 5 "agy exited $rc with status ${status:-none}: $reason"
-fi
+check_agy_result "$rc" "$tmp/out" "$tmp/err" "$MODEL"
 
 valid='.structured_output
   | type == "object" and (keys == ["findings"]) and (.findings | type == "array")
