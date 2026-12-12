@@ -186,6 +186,20 @@ Offload heavy work to [pi](https://github.com/earendil-works/pi) cheap/fast mode
 /plugin install pi-dispatch
 ```
 
+### agy-dispatch (Experimental)
+
+Second-opinion code review from the [Google Antigravity CLI](https://antigravity.google) (`agy`):
+- **`agy-review` skill**: runs the official `agy` binary read-only (`--mode plan`, `claude-opus-5-5-high`) on `git diff HEAD` or any `git diff` arguments, and returns findings as JSON (file, line, issue, severity) enforced by a fixed schema
+- **Workspace guard**: HEAD, tracked changes and non-ignored untracked files are compared before and after the run; any change is an error
+- **Fails fast**: not signed in, quota exhausted, timeout and off-schema output each exit with their own code instead of hanging
+- **A supplement, not a gate**: agy's Opus reviewing Claude's Opus is the same model family
+- **Prerequisite**: `agy` installed and signed in (`agy login`), and `jq`. The plugin never reads agy's credentials
+
+**Installation:**
+```bash
+/plugin install agy-dispatch
+```
+
 ### muster (Experimental)
 
 Unattended Claude workers over [ACP](https://agentclientprotocol.com) (claude-agent-acp, pinned by version): a coordinator dispatches headless workers, each optionally under a permission fence, and collects their result from a report file muster writes from each worker's final message:
@@ -329,6 +343,7 @@ cc-plugins/
 ├── .githooks/                        # commit-msg, pre-commit (version bump), post-commit, pre-push (guard)
 ├── adr/                skills: adr · hooks: guard-adr · scripts: adr-status.sh, adr-field.sh · tests
 ├── agent-browser/      skills: agent-browser, playwright, web-test
+├── agy-dispatch/       skills: agy-review · scripts: agy-review.sh · tests
 ├── apple-podcasts/     skills: apple-podcasts-fetch
 ├── browser/            skills: browser · bin: search-mcp, zen-agent, open · lib · .mcp.json · package.json
 ├── calendar/          hooks: register (Claude Mod) · tests

@@ -107,6 +107,11 @@
       "name": "wrap-up",
       "source": "./wrap-up",
       "description": "Close out a task from what the conversation actually needs — docs, commit/push/release, task card, memory — and score the session 1-5 on every run, feeding ratings.jsonl for later review"
+    },
+    {
+      "name": "agy-dispatch",
+      "source": "./agy-dispatch",
+      "description": "[Experimental] Second-opinion code review from the Google Antigravity CLI (agy) — runs the official agy binary read-only on your git diff and returns findings as JSON (file, line, issue, severity)"
     }
   ]
 }

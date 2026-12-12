@@ -1,0 +1,17 @@
+{
+  "name": "agy-dispatch",
+  "version": "0.1.0",
+  "description": "[Experimental] Second-opinion code review from the Google Antigravity CLI (agy) — runs the official agy binary read-only on your git diff and returns findings as JSON (file, line, issue, severity)",
+  "author": {
+    "name": "Nick Huang",
+    "email": "nick12703990@gmail.com"
+  },
+  "repository": "https://github.com/musingfox/cc-plugins",
+  "homepage": "https://github.com/musingfox/cc-plugins/tree/main/agy-dispatch",
+  "keywords": [
+    "antigravity",
+    "agy",
+    "code-review"
+  ],
+  "license": "MIT"
+}
