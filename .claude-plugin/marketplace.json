@@ -111,7 +111,7 @@
     {
       "name": "agy-dispatch",
       "source": "./agy-dispatch",
-      "description": "[Experimental] Second-opinion code review from the Google Antigravity CLI (agy) — runs the official agy binary read-only on your git diff and returns findings as JSON (file, line, issue, severity)"
+      "description": "[Experimental] Google Antigravity CLI (agy) as a second opinion and a delegate — a read-only review of your git diff returned as JSON findings, and tasks handed to agy in an isolated git worktree returned as a diff on an agy/<name> branch; runs only the official agy binary"
     }
   ]
 }

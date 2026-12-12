@@ -188,9 +188,10 @@ Offload heavy work to [pi](https://github.com/earendil-works/pi) cheap/fast mode
 
 ### agy-dispatch (Experimental)
 
-Second-opinion code review from the [Google Antigravity CLI](https://antigravity.google) (`agy`):
+Second-opinion code review and delegated tasks from the [Google Antigravity CLI](https://antigravity.google) (`agy`):
 - **`agy-review` skill**: runs the official `agy` binary read-only (`--mode plan`, `claude-opus-5-5-high`) on `git diff HEAD` or any `git diff` arguments, and returns findings as JSON (file, line, issue, severity) enforced by a fixed schema
-- **Workspace guard**: HEAD, tracked changes and non-ignored untracked files are compared before and after the run; any change is an error
+- **`agy-delegate` skill**: hands one task to agy (`claude-sonnet-5-5-medium`, `--sandbox`) in a throwaway git worktree started from `HEAD`; the change comes back as a diff and as one commit on an `agy/<name>` branch for Claude to review, squash-merge or delete
+- **Workspace guard**: HEAD, tracked changes and non-ignored untracked files of your checkout (and, for delegation, its branches and tags) are compared before and after each run; any change is an error
 - **Fails fast**: not signed in, quota exhausted, timeout and off-schema output each exit with their own code instead of hanging
 - **A supplement, not a gate**: agy's Opus reviewing Claude's Opus is the same model family
 - **Prerequisite**: `agy` installed and signed in (`agy login`), and `jq`. The plugin never reads agy's credentials
@@ -343,7 +344,7 @@ cc-plugins/
 ├── .githooks/                        # commit-msg, pre-commit (version bump), post-commit, pre-push (guard)
 ├── adr/                skills: adr · hooks: guard-adr · scripts: adr-status.sh, adr-field.sh · tests
 ├── agent-browser/      skills: agent-browser, playwright, web-test
-├── agy-dispatch/       skills: agy-review · scripts: agy-review.sh · tests
+├── agy-dispatch/       skills: agy-review, agy-delegate · scripts: agy-review.sh, agy-delegate.sh · tests
 ├── apple-podcasts/     skills: apple-podcasts-fetch
 ├── browser/            skills: browser · bin: search-mcp, zen-agent, open · lib · .mcp.json · package.json
 ├── calendar/          hooks: register (Claude Mod) · tests
