@@ -10,7 +10,8 @@
 #       5 agy failed or timed out, 6 the current checkout or its branches changed,
 #       8 agy changed nothing. On any non-zero exit no branch is created.
 # Env:  AGY_DELEGATE_MODEL (default claude-sonnet-5-5-medium), AGY_DELEGATE_TIMEOUT
-#       (default 540s, under the Bash tool's 600 s ceiling so a timeout still reaches exit 5).
+#       (default 540s, under the Bash tool's 600 s foreground ceiling so a timeout still
+#       reaches exit 5; raise it when the script runs as a background task).
 #
 # macOS only: agy runs under sandbox-exec and may write only the worktree, the
 # repository's git dir, the per-user temp and cache dirs, and its own ~/.gemini.
@@ -58,10 +59,11 @@ git -C "$root" worktree add -q --detach "$wt" "$base" || die 1 "git worktree add
   echo ')'
 } >"$tmp/sandbox.sb"
 
-# The sandbox lets agy write the shared git dir, so refs are checked as well.
+# The sandbox lets agy write the shared git dir, so refs are checked as well,
+# except agy/* branches, which parallel runs create while this one is going.
 guard() {
   snapshot "$root"
-  git -C "$root" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags
+  git -C "$root" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags | grep -v '^refs/heads/agy/'
 }
 before="$(guard)"
 

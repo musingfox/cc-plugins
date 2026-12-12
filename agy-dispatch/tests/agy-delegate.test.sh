@@ -23,6 +23,7 @@ case "$FAKE" in
   escape) echo oops >>"$FAKE_ROOT/calc.py"; ok ;;
   outside) echo oops >"$FAKE_OUTSIDE" 2>/dev/null; printf 'def add(a,b):\n    return a+b\n' >calc.py; ok ;;
   branch) git -C "$FAKE_ROOT" branch -q sneaky; ok ;;
+  slow) sleep "$FAKE_SLEEP"; echo slow >"slow-$RANDOM.txt"; ok ;;
   quota) echo 'AGY_ERROR: {"status":"RESOURCE_EXHAUSTED"}' >&2
          echo '{"status":"ERROR","error":"5-hour limit reached"}'; exit 3 ;;
 esac
@@ -84,4 +85,12 @@ for c in "none no-change 8" "escape escape 6" "quota quota 4" "signed-out out 3"
 done
 run branch sneak
 [ "$rc" -eq 6 ] && pass "branch created in the checkout is caught" || flunk "branch (rc $rc)"
+git branch -q -D sneaky
+
+FAKE=slow FAKE_SLEEP=1 "$SCRIPT" par-a "task a" >"$T/a.json" 2>"$T/a.err" & pa=$!
+FAKE=slow FAKE_SLEEP=4 "$SCRIPT" par-b "task b" >"$T/b.json" 2>"$T/b.err" & pb=$!
+wait "$pa"; ra=$?; wait "$pb"; rb=$?
+if [ "$ra" -eq 0 ] && [ "$rb" -eq 0 ] && [ "$(git rev-parse agy/par-a^)" = "$base" ] &&
+  [ "$(git rev-parse agy/par-b^)" = "$base" ] && [ "$(git worktree list | wc -l)" -eq 1 ]; then pass "two parallel runs both succeed"
+else flunk "parallel (a $ra: $(cat "$T/a.err"), b $rb: $(cat "$T/b.err"))"; fi
 exit "$fail"

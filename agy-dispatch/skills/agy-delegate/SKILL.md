@@ -22,6 +22,18 @@ description: >-
    object: `branch`, `base`, `summary` (agy's own reply) and `diff`. The exit codes
    are listed at the top of `scripts/agy-delegate.sh`.
 
+## Long or parallel tasks
+
+A task that may run past nine minutes goes to the background: run the same command
+with `AGY_DELEGATE_TIMEOUT=3600s` in front of it as a background task (the Bash tool's
+`run_in_background: true`, or in a REPL a short timeout that moves it to the
+background). Claude Code reports when it finishes, with its exit code; its output file
+then starts with the same JSON, or the error line, and the harness may append a closing
+line such as `[exited with code 0]`. Several tasks can run at once under
+different names, each in its own worktree. An unattended session (`claude -p`, the
+Agent SDK) stops background commands after 30 minutes by default
+(https://code.claude.com/docs/en/tools-reference).
+
 ## Using the result
 
 - Review the diff yourself before anything else. agy's summary is its own claim; run
