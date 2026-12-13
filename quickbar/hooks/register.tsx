@@ -1,7 +1,10 @@
 import type { Register } from 'claude-code'
 
 const SELF = 'quickbar'
-const SLOTS = 9
+// A letter, not a digit: the engine hands a bare digit typed in an empty prompt to a band hotkey,
+// so digits fired entries by mistake; a letter presses only once ctrl+x tab focuses the band.
+const KEYS = 'qwertyuiop'
+const SLOTS = KEYS.length
 // The @ menu inserts @"Explore (agent)"; @agent-Explore is the older spelling.
 const AGENT_MENTION = /@"([\w:.-]+) \(agent\)"|@agent-([\w:.-]+)/g
 
@@ -106,7 +109,7 @@ async function configure($: any, args: string): Promise<string> {
   const lines = ranked(counts, pins).map((e, i) => {
     const how = modeOf(e, counts, withArgs, modes) === 'fill' ? 'fills the prompt' : 'runs'
     const set = modes[e] ? ', set' : ''
-    return `${i + 1}. ${e}${pins.includes(e) ? ' (pinned)' : ` (${counts[e]})`}, ${how}${set}`
+    return `${KEYS[i]}. ${e}${pins.includes(e) ? ' (pinned)' : ` (${counts[e]})`}, ${how}${set}`
   })
   return [
     lines.length ? lines.join('\n') : 'Nothing recorded yet.',
@@ -151,11 +154,11 @@ export const register: Register = (on) => {
           i === pins.length && i > 0 ? <Text key="divider" color="subtle">│</Text> : null,
           <Button
             key={entry}
-            label={`${i + 1} ${entry}`}
-            hotkey={String(i + 1)}
+            label={`${KEYS[i]} ${entry}`}
+            hotkey={KEYS[i]}
             onPress={() => { void press($, entry, mode).catch((err: unknown) => $.ui.toast(`quickbar: ${String(err)}`)) }}
           >
-            <Text color="inactive">{String(i + 1)}</Text>
+            <Text color="inactive">{KEYS[i]}</Text>
             {' '}
             {i < pins.length ? <Text bold color="claude">★ {entry}</Text> : <Text color="suggestion">{entry}</Text>}
             {mode === 'fill' ? <Text color="subtle"> …</Text> : ''}

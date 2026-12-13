@@ -20,10 +20,10 @@ function engine(on: any, runs: string[], prompts: string[], fills: string[] = []
   on('prompt.submit', (_: any, e: any) => { prompts.push(e.text); return { text: e.text } })
 }
 
-test('pins come first, then entries by use, at most nine', () => {
+test('pins come first, then entries by use, at most ten', () => {
   const counts = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['/c' + i, i]))
   const order = ranked(counts, ['/rex'])
-  expect(order.length).toBe(9)
+  expect(order.length).toBe(10)
   expect(order.slice(0, 3)).toEqual(['/rex', '/c11', '/c10'])
 })
 
@@ -35,7 +35,7 @@ test('agent mentions and entries are read in both spellings', () => {
   expect(normalized('rex')).toBe(null)
 })
 
-test('a typed command and a mention are counted and drawn as Buttons with digits', async ($, on) => {
+test('a typed command and a mention are counted and drawn as Buttons with letter hotkeys', async ($, on) => {
   const runs: string[] = []
   const prompts: string[] = []
   engine(on, runs, prompts)
@@ -46,9 +46,9 @@ test('a typed command and a mention are counted and drawn as Buttons with digits
   await settle()
   const ui = await $.ui.mount(BAND)
   const first = await ui.find({ type: 'Button', key: '/rex' })
-  expect(first?.props.label).toBe('1 /rex')
-  expect(first?.props.hotkey).toBe('1')
-  expect((await ui.find({ type: 'Button', key: '@Explore' }))?.props.label).toBe('2 @Explore')
+  expect(first?.props.label).toBe('q /rex')
+  expect(first?.props.hotkey).toBe('q')
+  expect((await ui.find({ type: 'Button', key: '@Explore' }))?.props.label).toBe('w @Explore')
   await ui.unmount()
 })
 

@@ -116,7 +116,7 @@
     {
       "name": "quickbar",
       "source": "./quickbar",
-      "description": "[Experimental] Your most-used slash commands and agent mentions, plus pinned ones, as a band of Buttons above the prompt — press one, or its digit in an empty prompt, to run it (Claude Mod)"
+      "description": "[Experimental] Your most-used slash commands and agent mentions, plus pinned ones, as a band of Buttons above the prompt — press one, or its letter (q–p) once ctrl+x tab focuses the band, to run it (Claude Mod)"
     }
   ]
 }

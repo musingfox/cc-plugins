@@ -328,7 +328,7 @@ Close out a task and score the session in one pass:
 ### quickbar (Experimental)
 
 The slash commands and agents you use most, one press away, as a Claude Mod:
-- **Band**: up to nine Buttons above the prompt, pinned entries first and the rest by how often you used them; a press runs the entry, and so does its digit in an empty prompt
+- **Band**: up to ten Buttons above the prompt, pinned entries first and the rest by how often you used them; a press runs the entry, and so does its letter (q w e r t y u i o p) once ctrl+x tab focuses the band
 - **Recording**: every slash command you type and every agent you mention (`@"Explore (agent)"`) counts once, kept across sessions and projects; runs started by other plugins do not count
 - **A press**: a command runs as if you typed it, unless most of the times you typed it carried arguments, when it goes into the prompt box instead (drawn with a trailing `…`); `/quickbar run|fill|auto /command` overrides that; a run `/rex` lets the agent open a Rex pane for what it just asked you to run, and an agent puts its mention in the prompt box, for you to add the task and send
 - **`/quickbar`**: lists the ranking; `/quickbar pin|unpin|forget /command` or `@agent` manages it
