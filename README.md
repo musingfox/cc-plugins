@@ -325,6 +325,19 @@ Close out a task and score the session in one pass:
 /plugin install wrap-up
 ```
 
+### quickbar (Experimental)
+
+The slash commands and agents you use most, one press away, as a Claude Mod:
+- **Band**: up to nine Buttons above the prompt, pinned entries first and the rest by how often you used them; a press runs the entry, and so does its digit in an empty prompt
+- **Recording**: every slash command you type and every agent you mention (`@"Explore (agent)"`) counts once, kept across sessions and projects; runs started by other plugins do not count
+- **A press**: a command runs as if you typed it, unless most of the times you typed it carried arguments, when it goes into the prompt box instead (drawn with a trailing `…`); `/quickbar run|fill|auto /command` overrides that; a run `/rex` lets the agent open a Rex pane for what it just asked you to run, and an agent puts its mention in the prompt box, for you to add the task and send
+- **`/quickbar`**: lists the ranking; `/quickbar pin|unpin|forget /command` or `@agent` manages it
+
+**Installation:**
+```bash
+/plugin install quickbar
+```
+
 ## Plugin Development
 
 This repository serves as both a marketplace and a development workspace for custom Claude Code plugins.
@@ -358,6 +371,7 @@ cc-plugins/
 ├── muster/             skills: muster · agents: contract-check · hooks: register (Claude Mod) · src, e2e, tests
 ├── obsidian-workspace/ skills: pm · templates, tests · hooks: register (Claude Mod)
 ├── omp-quota/          hooks: register (Claude Mod) · tests
+├── quickbar/           hooks: register (Claude Mod) · tests
 ├── pi-dispatch/        skills: pi-dispatch · agents: reviewer · scripts, shims, extensions, tests
 ├── spec/               skills: spec, glossary · scripts: spec.sh · tests
 ├── viz/                skills: viz-inline, viz-render · lib, tests

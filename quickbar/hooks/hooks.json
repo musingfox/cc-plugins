@@ -1,0 +1,6 @@
+{
+  "description": "Records the slash commands and agent mentions you use and draws the most-used and pinned ones as a band of Buttons above the prompt",
+  "modules": [
+    "./register.tsx"
+  ]
+}

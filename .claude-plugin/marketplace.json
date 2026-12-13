@@ -112,6 +112,11 @@
       "name": "agy-dispatch",
       "source": "./agy-dispatch",
       "description": "[Experimental] Google Antigravity CLI (agy) as a second opinion and a delegate — a read-only review of your git diff returned as JSON findings, and tasks handed to agy in an isolated git worktree returned as a diff on an agy/<name> branch; runs only the official agy binary"
+    },
+    {
+      "name": "quickbar",
+      "source": "./quickbar",
+      "description": "[Experimental] Your most-used slash commands and agent mentions, plus pinned ones, as a band of Buttons above the prompt — press one, or its digit in an empty prompt, to run it (Claude Mod)"
     }
   ]
 }

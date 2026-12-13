@@ -1,0 +1,18 @@
+{
+  "name": "quickbar",
+  "version": "0.1.0",
+  "description": "[Experimental] Your most-used slash commands and agent mentions, plus pinned ones, as a band of Buttons above the prompt — press one, or its digit in an empty prompt, to run it (Claude Mod)",
+  "author": {
+    "name": "Nick Huang",
+    "email": "nick12703990@gmail.com"
+  },
+  "repository": "https://github.com/musingfox/cc-plugins",
+  "homepage": "https://github.com/musingfox/cc-plugins/tree/main/quickbar",
+  "keywords": [
+    "slash-command",
+    "agent",
+    "shortcut",
+    "claude-mod"
+  ],
+  "license": "MIT"
+}
