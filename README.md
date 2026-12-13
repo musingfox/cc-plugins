@@ -190,7 +190,7 @@ Offload heavy work to [pi](https://github.com/earendil-works/pi) cheap/fast mode
 
 Second-opinion code review and delegated tasks from the [Google Antigravity CLI](https://antigravity.google) (`agy`):
 - **`agy-review` skill**: runs the official `agy` binary read-only (`--mode plan`, `claude-opus-5-5-high`) on `git diff HEAD` or any `git diff` arguments, and returns findings as JSON (file, line, issue, severity) enforced by a fixed schema
-- **`agy-delegate` skill**: hands one task to agy (`claude-sonnet-5-5-medium`, `--sandbox`) in a throwaway git worktree started from `HEAD`; the change comes back as a diff and as one commit on an `agy/<name>` branch for Claude to review, squash-merge or delete; long tasks run as Claude Code background tasks, several in parallel
+- **`agy-delegate` skill**: hands one task to agy (`claude-sonnet-5-5-medium`, writes fenced to the worktree by macOS `sandbox-exec`) in a throwaway git worktree started from `HEAD`; the change comes back as a diff and as one commit on an `agy/<name>` branch for Claude to review, squash-merge or delete; long tasks run as Claude Code background tasks, several in parallel
 - **Workspace guard**: HEAD, tracked changes and non-ignored untracked files of your checkout (and, for delegation, its branches and tags) are compared before and after each run; any change is an error
 - **Fails fast**: not signed in, quota exhausted, timeout and off-schema output each exit with their own code instead of hanging
 - **A supplement, not a gate**: agy's Opus reviewing Claude's Opus is the same model family
