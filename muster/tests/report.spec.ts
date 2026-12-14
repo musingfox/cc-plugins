@@ -96,6 +96,16 @@ describe("writeTurnReport", () => {
     });
   });
 
+  test("W5: blank lines before the first line are dropped, as agy starts its final message with them", () => {
+    inDir((p) => {
+      writeTurnReport(p, "\n \r\n\tDONE\nbody");
+      expect(readReport(p)).toEqual({ kind: "malformed", firstLine: "\tDONE" });
+      writeTurnReport(p, "\n\nDONE\n\nbody");
+      expect(readFileSync(p, "utf8")).toBe("DONE\n\nbody");
+      expect(readReport(p)).toEqual({ kind: "done", body: "\nbody" });
+    });
+  });
+
   test("W3: a later turn's message replaces the report and leaves no other file", () => {
     inDir((p) => {
       writeTurnReport(p, "DONE\nfirst");
