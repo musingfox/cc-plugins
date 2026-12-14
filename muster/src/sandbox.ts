@@ -39,11 +39,12 @@ export function darwinUserTempDir(): string | undefined {
   return dir === "" ? undefined : dir;
 }
 
-export function darwinUserCacheDir(): string | undefined {
-  if (process.platform !== "darwin") return undefined;
-  const r = spawnSync("getconf", ["DARWIN_USER_CACHE_DIR"], { encoding: "utf8" });
+// git's global hooks directory, which runs on the worker's commits in a repository that sets no hooksPath of its own.
+export function globalHooksPath(env: Env): string | undefined {
+  const r = spawnSync("git", ["config", "--global", "--get", "core.hooksPath"], { encoding: "utf8", env: env as NodeJS.ProcessEnv });
   const dir = r.status === 0 ? r.stdout.trim() : "";
-  return dir === "" ? undefined : dir;
+  if (dir === "") return undefined;
+  return dir.startsWith("~/") ? `${env.HOME ?? homedir()}${dir.slice(1)}` : dir;
 }
 
 // The temp dir a fenced worker's Bash may write, which its file tools may then write without a question.

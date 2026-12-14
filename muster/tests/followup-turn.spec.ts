@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPhase, runPaths, writePhase, type RunPaths } from "../src/layout";
@@ -157,6 +157,56 @@ describe("OmpAgyFenced", () => {
     const profile = readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8");
     expect(profile).toContain(`(subpath ${JSON.stringify(realpathSync(layout.worktree))})`);
     expect(events(layout.events).some((e) => e.dir === "out" && e.msg.method === "session/prompt")).toBe(true);
+  });
+});
+
+describe("OmpFencedFollowup", () => {
+  test("O3: a followup after the worker deleted its run cache recreates it, rewrites the profile and runs the turn", async () => {
+    const layout = runPaths("a1", env());
+    const sc = () => {
+      const s = scenario({ replies: ["DONE\nok"] });
+      (s.results as Record<string, unknown>).initialize = { agentInfo: { name: "omp", version: "1.0.0" } };
+      return s;
+    };
+    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(sc()), exit: () => {} });
+    rmSync(layout.cache, { recursive: true, force: true });
+    rmSync(join(layout.launchCache, "sandbox.sb"));
+    const r = await followupVerb("a1", "next", env(), { env: agentEnv(sc()), exit: () => {} });
+    expect(r.exitCode).toBe(0);
+    expect(readPhase(layout)).toMatchObject({ phase: "exited", reason: "turn-ended" });
+    expect(existsSync(layout.cache)).toBe(true);
+    expect(readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8")).toContain(`(subpath ${JSON.stringify(realpathSync(layout.cache))})`);
+  });
+});
+
+describe("OmpSwappedDirs", () => {
+  const omp = () => {
+    const s = scenario({ replies: ["DONE\nok"] });
+    (s.results as Record<string, unknown>).initialize = { agentInfo: { name: "omp", version: "1.0.0" } };
+    return s;
+  };
+
+  test("O4: a run cache the worker turned into a symlink is made a directory again, and the profile never names the link's target", async () => {
+    const layout = runPaths("a1", env());
+    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(omp()), exit: () => {} });
+    const target = mkdtempSync(join(layout.runDir, "..", "target-"));
+    rmSync(layout.cache, { recursive: true, force: true });
+    symlinkSync(target, layout.cache);
+    expect((await followupVerb("a1", "next", env(), { env: agentEnv(omp()), exit: () => {} })).exitCode).toBe(0);
+    expect(lstatSync(layout.cache).isDirectory()).toBe(true);
+    expect(readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8")).not.toContain(realpathSync(target));
+  });
+
+  test("O5: a worktree the worker turned into a symlink ends the turn before the agent starts", async () => {
+    const layout = runPaths("a1", env());
+    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(omp()), exit: () => {} });
+    const target = mkdtempSync(join(layout.runDir, "..", "target-"));
+    renameSync(layout.worktree, join(target, "old"));
+    symlinkSync(target, layout.worktree);
+    const prompts = out(layout, "session/prompt").length;
+    await followupVerb("a1", "next", env(), { env: agentEnv(omp()), exit: () => {} });
+    expect(readPhase(layout)).toMatchObject({ reason: "agent-launch-failed" });
+    expect(out(layout, "session/prompt")).toHaveLength(prompts);
   });
 });
 

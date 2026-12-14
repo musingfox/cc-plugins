@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { LaunchError, openChannel, type Channel } from "./channel";
 import { createPermissionHandler } from "./escalation";
 import { handshake } from "./handshake";
@@ -16,7 +16,7 @@ import { writeTurnReport } from "./report";
 import { appendLog, identityOf, readMeta, runIdentity, str } from "./run-log";
 import { readStatus } from "./status";
 import { createTerminator, killGraceMs, type TerminatorState } from "./termination";
-import { DEFAULT_ALLOWED_HOSTS, darwinUserCacheDir, resolveAllowedHosts, workerTempDirs } from "./sandbox";
+import { DEFAULT_ALLOWED_HOSTS, globalHooksPath, resolveAllowedHosts, workerTempDirs } from "./sandbox";
 import { createWorkerWorktree, fetchBranchBack } from "./worktree";
 
 export type DispatchRequest = {
@@ -238,17 +238,48 @@ async function runTurn(
     const agent = spec.agent ?? "claude";
     const launch = buildAgentLaunch(env, layout.launchCache, { agent, fenced: spec.fenced, cache: layout.cache });
     if (launch.profilePath) {
-      const canonical = (p: string | undefined) => (p ? realpathSync(p) : undefined);
+      // The worker can delete and recreate the directories it writes, the directory itself included: one it turned
+      // into a symlink to the home must not become the next turn's grant. So each is resolved through its parent,
+      // which the worker cannot write, and must still be a directory. A cache the worker removed or replaced is
+      // made again; a replaced worktree ends the turn.
+      const lstatOf = (p: string) => {
+        try {
+          return lstatSync(p);
+        } catch {
+          return undefined;
+        }
+      };
+      // getconf's dirs end in "/", and lstat follows a symlink named with a trailing slash.
+      const own = (path: string | undefined) => {
+        const p = path?.replace(/\/+$/, "");
+        const s = p ? lstatOf(p) : undefined;
+        return p && s?.isDirectory() ? join(realpathSync(dirname(p)), basename(p)) : undefined;
+      };
+      if (!lstatOf(layout.cache)?.isDirectory()) rmSync(layout.cache, { recursive: true, force: true });
+      mkdirSync(layout.cache, { recursive: true });
+      const worktree = own(spec.worktree);
+      if (!worktree) throw new LaunchError(`the worktree ${spec.worktree} is no longer a directory`);
+      // A missing or relative search-path entry is left out: a relative one would resolve against muster's cwd.
+      const canonical = (p: string | undefined) => {
+        try {
+          return p?.startsWith("/") ? realpathSync(p) : undefined;
+        } catch {
+          return undefined;
+        }
+      };
       writeAtomic(
         launch.profilePath,
         seatbeltProfile({
           agent,
           home: realpathSync(env.HOME ?? homedir()),
           musterBase: realpathSync(dirname(dirname(layout.runDir))),
-          worktree: realpathSync(spec.worktree),
-          cache: realpathSync(layout.cache),
-          userTemp: canonical(workerTempDirs()[0]),
-          userCache: canonical(darwinUserCacheDir()),
+          worktree,
+          cache: own(layout.cache) as string,
+          userTemp: own(workerTempDirs()[0]),
+          // The agent's own program: its argv names it by absolute path when MUSTER_AGENT_CMD does.
+          readable: [...(launch.env.PATH ?? "").split(":"), globalHooksPath(env), ...launch.argv.slice(3).filter((a) => a.startsWith("/")).map((a) => dirname(a))]
+            .map(canonical)
+            .filter((p): p is string => p !== undefined),
         }),
       );
     }
