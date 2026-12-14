@@ -90,6 +90,50 @@ async function firstTurn(sc: object = scenario({ replies: ["DONE\nfirst"] }), fe
   return layout;
 }
 
+// grok reports no adapter version and offers no mode option; a run that lost its agent anywhere on the way to
+// launch and handshake would fail both turns with adapter-version-mismatch or "no mode-category option".
+function grokScenario(extra: object = {}) {
+  return {
+    results: {
+      "session/new": {
+        sessionId: "sess-1",
+        configOptions: [{ id: "model", category: "model", currentValue: OFFERED[0], options: OFFERED.map((value) => ({ value, name: value })) }],
+      },
+    },
+    ...extra,
+  };
+}
+
+describe("GrokRunAndFollowup", () => {
+  test("G1: a grok run starts under the muster sandbox profile, and it and its followup pass the handshake, set the model and never set a mode", async () => {
+    const layout = runPaths("a1", env());
+    await runWorker({ ...request(), model: "claude-sonnet-5-5", agent: "grok" }, layout, {
+      env: agentEnv(grokScenario({ replies: ["DONE\nfirst"], echoEnv: true })),
+      exit: () => {},
+    });
+    expect(readPhase(layout)).toMatchObject({ phase: "exited", reason: "turn-ended" });
+    expect(readFileSync(layout.stderrLog, "utf8")).toContain('"GROK_SANDBOX":"muster"');
+    expect(readStatus(layout.runDir).state).toBe("done");
+
+    const r = await followupVerb("a1", "do the second part", env(), {
+      env: agentEnv(grokScenario({ replies: ["DONE\nsecond"] })),
+      exit: () => {},
+    });
+    expect(r.exitCode).toBe(0);
+    expect(readPhase(layout)).toMatchObject({ phase: "exited", reason: "turn-ended" });
+    expect(readFileSync(layout.report, "utf8")).toBe("DONE\nsecond");
+    expect(outMethods(layout)).toContain("session/resume");
+    expect(out(layout, "session/set_config_option").map((p) => p.configId)).toEqual(["model", "model"]);
+  });
+
+  test("G2: the same agent run as claude is refused at the handshake, so G1 holds only because the agent reached it", async () => {
+    const layout = runPaths("a1", env());
+    await runWorker({ ...request(), model: "claude-sonnet-5-5" }, layout, { env: agentEnv(grokScenario()), exit: () => {} });
+    expect(readPhase(layout)).toMatchObject({ reason: "handshake-failed" });
+    expect(String(readPhase(layout)?.detail)).toContain("adapter-version-mismatch");
+  });
+});
+
 describe("FollowUpResumesTheSession", () => {
   test("R1: followup on an exited run resumes the recorded session, prompts, writes the new report and exits", async () => {
     const layout = await firstTurn();

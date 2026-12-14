@@ -201,6 +201,7 @@ async function runTurn(
       effort: spec.effort ?? null,
       issue: str(meta.issue),
       fenced: spec.fenced,
+      agent: spec.agent ?? "claude",
     };
   });
   // Written once per turn, after the report and the exited phase, whether the turn ended normally or the terminator ended it.

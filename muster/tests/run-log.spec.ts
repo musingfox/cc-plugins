@@ -139,6 +139,7 @@ describe("RunLog", () => {
       effort: "high",
       issue: "https://example.test/issues/7",
       fenced: true,
+      agent: "claude",
       started: meta.started,
       coordinatorSession: "coord-9",
       session: null,
@@ -195,6 +196,13 @@ describe("RunLog", () => {
     expect(end).toMatchObject({ reason: "handshake-failed", session: null, cost: null, models: null });
     expect(end.detail).toContain("no session for you");
     expect(end.report).toContain("handshake-failed");
+  });
+
+  test("L0b: turn-start names the agent the turn started", async () => {
+    const layout = runPaths("a1", env());
+    const sc = scenario({ results: { "session/new": { sessionId: "sess-1", configOptions: [{ id: "model", category: "model", currentValue: "claude-haiku-5-5", options: [{ value: "claude-haiku-5-5" }] }] } }, replies: ["DONE\nok"] });
+    await runWorker({ ...request(), agent: "grok" }, layout, { env: agentEnv(sc), exit: () => {} });
+    expect(events("turn-start")[0]).toHaveProperty("agent", "grok");
   });
 
   test("L0: a run without effort and issue logs both as null, the keys present", async () => {
