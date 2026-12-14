@@ -39,6 +39,13 @@ export function darwinUserTempDir(): string | undefined {
   return dir === "" ? undefined : dir;
 }
 
+export function darwinUserCacheDir(): string | undefined {
+  if (process.platform !== "darwin") return undefined;
+  const r = spawnSync("getconf", ["DARWIN_USER_CACHE_DIR"], { encoding: "utf8" });
+  const dir = r.status === 0 ? r.stdout.trim() : "";
+  return dir === "" ? undefined : dir;
+}
+
 // The temp dir a fenced worker's Bash may write, which its file tools may then write without a question.
 // Claude Code's own /tmp/claude-<uid> is left out although Bash may write most of it: it holds every session's
 // scratch and task files, and Claude Code's sandbox guards paths inside it (claude-settings-*.json, bash-edit-diff,

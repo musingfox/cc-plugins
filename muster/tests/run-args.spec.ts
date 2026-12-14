@@ -52,7 +52,7 @@ describe("AgentFlag", () => {
   });
 
   test("T2: an unknown --agent is refused, naming the agents muster can start", () => {
-    expect(refusal(valid(["--agent", "pi"])).message).toContain("claude, grok");
+    expect(refusal(valid(["--agent", "pi"])).message).toContain("claude, grok, omp, agy");
   });
 });
 

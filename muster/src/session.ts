@@ -1,10 +1,11 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { LaunchError, openChannel, type Channel } from "./channel";
 import { createPermissionHandler } from "./escalation";
 import { handshake } from "./handshake";
-import { buildAgentLaunch, type Agent } from "./launch";
+import { AGENTS, buildAgentLaunch, type Agent } from "./launch";
+import { seatbeltProfile } from "./seatbelt";
 import { gateEffort, gateModel } from "./model-gate";
 import { enforceDefaultMode } from "./mode-gate";
 import { buildFollowup, buildPrompt } from "./prompt";
@@ -15,7 +16,7 @@ import { writeTurnReport } from "./report";
 import { appendLog, identityOf, readMeta, runIdentity, str } from "./run-log";
 import { readStatus } from "./status";
 import { createTerminator, killGraceMs, type TerminatorState } from "./termination";
-import { DEFAULT_ALLOWED_HOSTS, resolveAllowedHosts, workerTempDirs } from "./sandbox";
+import { DEFAULT_ALLOWED_HOSTS, darwinUserCacheDir, resolveAllowedHosts, workerTempDirs } from "./sandbox";
 import { createWorkerWorktree, fetchBranchBack } from "./worktree";
 
 export type DispatchRequest = {
@@ -100,7 +101,7 @@ export function readClientSpec(layout: RunPaths): ClientSpec | undefined {
     fenced: meta.fenced !== false,
     allowedHosts: Array.isArray(meta.allowedHosts) ? strings(meta.allowedHosts) : [...DEFAULT_ALLOWED_HOSTS],
     // A run recorded before meta.json carried agent ran the Claude adapter.
-    agent: meta.agent === "grok" ? "grok" : "claude",
+    agent: (AGENTS as readonly unknown[]).includes(meta.agent) ? (meta.agent as Agent) : "claude",
   };
 }
 
@@ -234,7 +235,23 @@ async function runTurn(
   try {
     // recursive: a run dispatched before the launch cache existed has none on its first followup.
     mkdirSync(layout.launchCache, { recursive: true });
-    const launch = buildAgentLaunch(env, layout.launchCache, { agent: spec.agent ?? "claude", fenced: spec.fenced });
+    const agent = spec.agent ?? "claude";
+    const launch = buildAgentLaunch(env, layout.launchCache, { agent, fenced: spec.fenced, cache: layout.cache });
+    if (launch.profilePath) {
+      const canonical = (p: string | undefined) => (p ? realpathSync(p) : undefined);
+      writeAtomic(
+        launch.profilePath,
+        seatbeltProfile({
+          agent,
+          home: realpathSync(env.HOME ?? homedir()),
+          musterBase: realpathSync(dirname(dirname(layout.runDir))),
+          worktree: realpathSync(spec.worktree),
+          cache: realpathSync(layout.cache),
+          userTemp: canonical(workerTempDirs()[0]),
+          userCache: canonical(darwinUserCacheDir()),
+        }),
+      );
+    }
     channel = await openChannel({
       argv: launch.argv,
       env: launch.env,
@@ -270,7 +287,7 @@ async function runTurn(
       await gateEffort(channel, { sessionId, configOptions: afterModel, requestedEffort: spec.effort });
     }
     // grok offers no mode option; its permission mode comes from its own and the user's Claude settings.
-    if ((spec.agent ?? "claude") === "claude") await enforceDefaultMode(channel, { configOptions: hs.configOptions, sessionId });
+    if (spec.agent !== "grok") await enforceDefaultMode(channel, { configOptions: hs.configOptions, sessionId });
   } catch (e) {
     await term.terminate("handshake-failed", (e as Error).message);
     return;

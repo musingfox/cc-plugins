@@ -225,6 +225,14 @@ describe("EscalationRoundTrip", () => {
     expect(decisions(other.layout.events)).toEqual([{ decision: "deny", by: "answer-invalid" }]);
   });
 
+  test("AgentAgy T1: agy's run_command, which names its command CommandLine, is allowed by policy without a question", async () => {
+    const toolCall = { kind: "execute", toolCallId: "c1", title: "git status", rawInput: { CommandLine: "git status", BypassSandbox: true } };
+    const { ch, layout } = await setup({ permission: { toolCall } }, "run-agy");
+    await ch.request("session/prompt", { sessionId: "sess-1" });
+    expect(existsSync(layout.question(1))).toBe(false);
+    expect(outReplyFor(layout.events, "perm-1").result.outcome.optionId).toBe("allow-once");
+  });
+
   test("T5: Bash without a command, Write with no path, and think/switch_mode all escalate", async () => {
     const cases = [
       { kind: "execute", toolCallId: "c1", title: "Bash", rawInput: {} },

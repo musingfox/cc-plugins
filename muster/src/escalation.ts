@@ -40,10 +40,15 @@ export type PermissionHandlerOptions = {
   allowedHosts?: readonly string[];
 };
 
+// agy names the command CommandLine where the Claude adapter names it command.
+function commandOf(rawInput: Record<string, unknown> | undefined): unknown {
+  return rawInput?.command ?? rawInput?.CommandLine;
+}
+
 function policyDecision(toolCall: ToolCallRequest, ctx: PathContext, fenced?: boolean): Decision {
   const { worktreeReal } = ctx;
   if (PATH_KINDS.has(toolCall.kind)) return decidePath(toolCall, ctx);
-  if (toolCall.kind === "execute") return decideBash(toolCall.rawInput?.command, { worktreeReal, fenced });
+  if (toolCall.kind === "execute") return decideBash(commandOf(toolCall.rawInput), { worktreeReal, fenced });
   return { allow: false, reason: `kind ${toolCall.kind} needs an answer` };
 }
 

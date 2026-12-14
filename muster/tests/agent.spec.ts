@@ -29,4 +29,10 @@ describe("AgentFollowup", () => {
   test("T2: a run recorded before meta.json carried agent ran claude", () => {
     expect(specWith({})?.agent).toBe("claude");
   });
+
+  test("T3: omp and agy round-trip, and a value muster cannot start falls back to claude", () => {
+    expect(specWith({ agent: "omp" })?.agent).toBe("omp");
+    expect(specWith({ agent: "agy" })?.agent).toBe("agy");
+    expect(specWith({ agent: "pi" })?.agent).toBe("claude");
+  });
 });

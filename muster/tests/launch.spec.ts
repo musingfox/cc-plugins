@@ -129,6 +129,33 @@ describe("buildAgentLaunch", () => {
     expect(buildAgentLaunch({ PATH: "/bin", GROK_SANDBOX: "off" }, CACHE).env.GROK_SANDBOX).toBeUndefined();
   });
 
+  test("AgentSeatbelt T1: a fenced omp or agy run starts the agent under sandbox-exec with a profile in the launch dir", () => {
+    for (const [agent, cmd] of [["omp", ["omp", "acp"]], ["agy", ["agy", "acp"]]] as const) {
+      const { argv, profilePath } = buildAgentLaunch({ PATH: "/bin" }, "/runs/a1/launch", { agent, fenced: true });
+      expect(profilePath).toBe("/runs/a1/launch/sandbox.sb");
+      expect(argv).toEqual(["/usr/bin/sandbox-exec", "-f", "/runs/a1/launch/sandbox.sb", ...cmd]);
+    }
+  });
+
+  test("AgentSeatbelt T2: unfenced omp is not wrapped, and neither claude nor grok ever is", () => {
+    expect(buildAgentLaunch({ PATH: "/bin" }, CACHE, { agent: "omp", fenced: false })).not.toHaveProperty("profilePath");
+    expect(buildAgentLaunch({ PATH: "/bin" }, CACHE, { agent: "omp", fenced: false }).argv).toEqual(["omp", "acp"]);
+    for (const agent of ["claude", "grok"] as const) {
+      expect(buildAgentLaunch({ PATH: "/bin" }, CACHE, { agent, fenced: true }).argv[0]).not.toBe("/usr/bin/sandbox-exec");
+    }
+  });
+
+  test("AgentSeatbelt T3: MUSTER_AGENT_CMD replaces the agent, not the fence", () => {
+    const { argv } = buildAgentLaunch({ MUSTER_AGENT_CMD: '["bun","fake.ts"]' }, "/l", { agent: "agy", fenced: true });
+    expect(argv).toEqual(["/usr/bin/sandbox-exec", "-f", "/l/sandbox.sb", "bun", "fake.ts"]);
+  });
+
+  test("AgentSeatbelt T4: an agent other than claude installs and caches in the run's cache, not the launch dir", () => {
+    const { env } = buildAgentLaunch({ PATH: "/bin" }, "/runs/a1/launch", { agent: "omp", fenced: true, cache: "/runs/a1/cache" });
+    expect(env).toMatchObject({ npm_config_cache: "/runs/a1/cache/npm", BUN_INSTALL_CACHE_DIR: "/runs/a1/cache/bun", XDG_CACHE_HOME: "/runs/a1/cache" });
+    expect(buildAgentLaunch({ PATH: "/bin" }, "/runs/a1/launch", { agent: "claude", fenced: true, cache: "/runs/a1/cache" }).env.npm_config_cache).toBe("/runs/a1/launch/npm");
+  });
+
   test("T5: malformed MUSTER_AGENT_CMD throws UsageError", () => {
     for (const bad of ["nope", "[]", "[1]"]) {
       expect(() => buildAgentLaunch({ MUSTER_AGENT_CMD: bad }, CACHE)).toThrow(UsageError);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPhase, runPaths, writePhase, type RunPaths } from "../src/layout";
@@ -131,6 +131,32 @@ describe("GrokRunAndFollowup", () => {
     await runWorker({ ...request(), model: "claude-sonnet-5-5" }, layout, { env: agentEnv(grokScenario()), exit: () => {} });
     expect(readPhase(layout)).toMatchObject({ reason: "handshake-failed" });
     expect(String(readPhase(layout)?.detail)).toContain("adapter-version-mismatch");
+  });
+});
+
+describe("OmpAgyRun", () => {
+  test("O1: omp and agy, which report their own agentInfo, pass the handshake and still get the default-mode gate", async () => {
+    for (const agent of ["omp", "agy"] as const) {
+      const layout = runPaths(`run-${agent}`, env());
+      const sc = scenario({ replies: ["DONE\nok"] });
+      (sc.results as Record<string, unknown>).initialize = { agentInfo: { name: agent, version: "1.0.0" } };
+      await runWorker({ ...request(false), agent }, layout, { env: agentEnv(sc), exit: () => {} });
+      expect(readPhase(layout)).toMatchObject({ phase: "exited", reason: "turn-ended" });
+      expect(out(layout, "session/set_config_option").map((p) => p.configId)).toEqual(["model", "mode"]);
+    }
+  });
+});
+
+describe("OmpAgyFenced", () => {
+  test("O2: a fenced omp turn writes its profile to the launch dir and runs the agent under it", async () => {
+    const layout = runPaths("run-fenced", env());
+    const sc = scenario({ replies: ["DONE\nok"] });
+    (sc.results as Record<string, unknown>).initialize = { agentInfo: { name: "omp", version: "1.0.0" } };
+    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(sc), exit: () => {} });
+    expect(readPhase(layout)).toMatchObject({ phase: "exited", reason: "turn-ended" });
+    const profile = readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8");
+    expect(profile).toContain(`(subpath ${JSON.stringify(realpathSync(layout.worktree))})`);
+    expect(events(layout.events).some((e) => e.dir === "out" && e.msg.method === "session/prompt")).toBe(true);
   });
 });
 
