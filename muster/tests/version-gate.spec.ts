@@ -65,6 +65,12 @@ describe("AdapterVersionGate", () => {
     expect(() => assertAdapterVersion({ version: " 0.93.0" })).toThrow(HandshakeError);
   });
 
+  test("AgentGrok T4: a grok agent, which reports no adapter version, passes the handshake", async () => {
+    const { ch, eventsPath } = await open({});
+    await handshake(ch, { cache: "/tmp/muster-cache", worktree: "/tmp/w", agent: "grok" });
+    expect(outMethods(eventsPath)).toContain("session/new");
+  });
+
   test("T4: agentInfo absent is refused with 'got none'", async () => {
     const { ch } = await open({});
     const err = await handshake(ch, { cache: "/tmp/muster-cache", worktree: "/tmp/w" }).catch((e) => e);

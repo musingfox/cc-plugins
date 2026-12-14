@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { LaunchError, openChannel, type Channel } from "./channel";
 import { createPermissionHandler } from "./escalation";
 import { handshake } from "./handshake";
-import { buildAgentLaunch } from "./launch";
+import { buildAgentLaunch, type Agent } from "./launch";
 import { gateEffort, gateModel } from "./model-gate";
 import { enforceDefaultMode } from "./mode-gate";
 import { buildFollowup, buildPrompt } from "./prompt";
@@ -26,6 +26,7 @@ export type DispatchRequest = {
   repoRoot: string;
   baseRef: string;
   fenced: boolean;
+  agent?: Agent;
 };
 
 export type WorkerOptions = {
@@ -46,6 +47,7 @@ export type ClientSpec = {
   effort?: string;
   fenced: boolean;
   allowedHosts: string[];
+  agent?: Agent;
 };
 
 type TurnResult = {
@@ -97,6 +99,8 @@ export function readClientSpec(layout: RunPaths): ClientSpec | undefined {
     ...(typeof effort === "string" ? { effort } : {}),
     fenced: meta.fenced !== false,
     allowedHosts: Array.isArray(meta.allowedHosts) ? strings(meta.allowedHosts) : [...DEFAULT_ALLOWED_HOSTS],
+    // A run recorded before meta.json carried agent ran the Claude adapter.
+    agent: meta.agent === "grok" ? "grok" : "claude",
   };
 }
 
@@ -120,6 +124,7 @@ export async function runWorker(request: DispatchRequest, layout: RunPaths, opts
         ...(request.effort ? { effort: request.effort } : {}),
         ...(request.issue ? { issue: request.issue } : {}),
         fenced: request.fenced,
+        agent: request.agent ?? "claude",
         allowedHosts,
         repoRoot: request.repoRoot,
         // The band and pane of this session show the run; Claude Code sets the variable in the coordinator's Bash.
@@ -150,6 +155,7 @@ export async function runWorker(request: DispatchRequest, layout: RunPaths, opts
     ...(request.effort ? { effort: request.effort } : {}),
     fenced: request.fenced,
     allowedHosts,
+    agent: request.agent ?? "claude",
   };
   await runTurn(layout, spec, { prompt, observe, kind: "run", text: request.ticket }, opts);
 }
@@ -227,7 +233,7 @@ async function runTurn(
   try {
     // recursive: a run dispatched before the launch cache existed has none on its first followup.
     mkdirSync(layout.launchCache, { recursive: true });
-    const launch = buildAgentLaunch(env, layout.launchCache);
+    const launch = buildAgentLaunch(env, layout.launchCache, { agent: spec.agent ?? "claude", fenced: spec.fenced });
     channel = await openChannel({
       argv: launch.argv,
       env: launch.env,
@@ -253,6 +259,7 @@ async function runTurn(
       fenced: spec.fenced,
       resume: turn.resume,
       allowedHosts: spec.allowedHosts,
+      agent: spec.agent,
     });
     sessionId = hs.sessionId;
     state.sessionId = sessionId;
@@ -261,7 +268,8 @@ async function runTurn(
     if (spec.effort) {
       await gateEffort(channel, { sessionId, configOptions: afterModel, requestedEffort: spec.effort });
     }
-    await enforceDefaultMode(channel, { configOptions: hs.configOptions, sessionId });
+    // grok offers no mode option; its permission mode comes from its own and the user's Claude settings.
+    if ((spec.agent ?? "claude") === "claude") await enforceDefaultMode(channel, { configOptions: hs.configOptions, sessionId });
   } catch (e) {
     await term.terminate("handshake-failed", (e as Error).message);
     return;

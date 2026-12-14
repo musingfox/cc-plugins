@@ -114,6 +114,21 @@ describe("buildAgentLaunch", () => {
     }
   });
 
+  test("AgentGrok T1: grok starts grok agent stdio under the muster sandbox profile when fenced", () => {
+    const { argv, env } = buildAgentLaunch({ PATH: "/bin" }, CACHE, { agent: "grok", fenced: true });
+    expect(argv).toEqual(["grok", "agent", "stdio"]);
+    expect(env.GROK_SANDBOX).toBe("muster");
+  });
+
+  test("AgentGrok T2: an unfenced grok run turns grok's sandbox off", () => {
+    expect(buildAgentLaunch({ PATH: "/bin" }, CACHE, { agent: "grok", fenced: false }).env.GROK_SANDBOX).toBe("off");
+  });
+
+  test("AgentGrok T3: a parent GROK_SANDBOX never reaches the agent, and claude gets none", () => {
+    expect(buildAgentLaunch({ PATH: "/bin", GROK_SANDBOX: "off" }, CACHE, { agent: "grok", fenced: true }).env.GROK_SANDBOX).toBe("muster");
+    expect(buildAgentLaunch({ PATH: "/bin", GROK_SANDBOX: "off" }, CACHE).env.GROK_SANDBOX).toBeUndefined();
+  });
+
   test("T5: malformed MUSTER_AGENT_CMD throws UsageError", () => {
     for (const bad of ["nope", "[]", "[1]"]) {
       expect(() => buildAgentLaunch({ MUSTER_AGENT_CMD: bad }, CACHE)).toThrow(UsageError);

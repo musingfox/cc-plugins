@@ -5,6 +5,12 @@ export const ADAPTER_SPEC = `@agentclientprotocol/claude-agent-acp@${ADAPTER_VER
 
 const ENV_ALLOWLIST = new Set(["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TERM", "LANG", "TZ"]);
 
+export const AGENTS = ["claude", "grok"] as const;
+export type Agent = (typeof AGENTS)[number];
+
+// The grok profile muster's fenced runs name; the user defines it in ~/.grok/sandbox.toml (see the skill's Confinement).
+export const GROK_SANDBOX_PROFILE = "muster";
+
 export class UsageError extends Error {
   override name = "UsageError";
 }
@@ -22,11 +28,12 @@ export function installCacheEnv(cache: string): { npm_config_cache: string; BUN_
 export function buildAgentLaunch(
   env: Record<string, string | undefined>,
   launchCache: string,
+  worker: { agent: Agent; fenced: boolean } = { agent: "claude", fenced: true },
 ): {
   argv: string[];
   env: Record<string, string>;
 } {
-  const argv = parseAgentCmd(env.MUSTER_AGENT_CMD) ?? ["bunx", ADAPTER_SPEC];
+  const argv = parseAgentCmd(env.MUSTER_AGENT_CMD) ?? (worker.agent === "grok" ? ["grok", "agent", "stdio"] : ["bunx", ADAPTER_SPEC]);
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined || !(ENV_ALLOWLIST.has(key) || key.startsWith("LC_"))) continue;
@@ -35,6 +42,8 @@ export function buildAgentLaunch(
   out.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = "1";
   out.CLAUDE_CODE_ENABLE_TODO_TOOLS = "1";
   Object.assign(out, installCacheEnv(launchCache));
+  // grok ignores the Claude adapter's sandbox option; its own profile is its fence.
+  if (worker.agent === "grok") out.GROK_SANDBOX = worker.fenced ? GROK_SANDBOX_PROFILE : "off";
   return { argv, env: out };
 }
 

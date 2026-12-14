@@ -1,5 +1,5 @@
 import type { Channel } from "./channel";
-import { installCacheEnv } from "./launch";
+import { installCacheEnv, type Agent } from "./launch";
 import { DEFAULT_ALLOWED_HOSTS, sandboxOption } from "./sandbox";
 
 export class HandshakeError extends Error {
@@ -61,6 +61,7 @@ export async function handshake(
     resume?: string;
     allowedHosts?: readonly string[];
     env?: Record<string, string | undefined>;
+    agent?: Agent;
   },
 ): Promise<Handshake> {
   const env = opts.env ?? process.env;
@@ -77,7 +78,7 @@ export async function handshake(
     },
     ms,
   )) as { agentInfo?: AgentInfo } | null;
-  assertAdapterVersion(init?.agentInfo);
+  if ((opts.agent ?? "claude") === "claude") assertAdapterVersion(init?.agentInfo);
   const params = {
     cwd: opts.worktree,
     mcpServers: [],

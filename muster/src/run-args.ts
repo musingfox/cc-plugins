@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, sep } from "node:path";
 import { Env, UsageError, runPaths } from "./layout";
+import { AGENTS, type Agent } from "./launch";
 import { InvalidAllowHost, darwinUserTempDir, resolveAllowedHosts } from "./sandbox";
 
 export interface DispatchRequest {
@@ -13,9 +14,10 @@ export interface DispatchRequest {
   baseRef: string;
   ticket: string;
   fenced: boolean;
+  agent: Agent;
 }
 
-const VALUE_FLAGS = new Set(["--name", "--model", "--effort", "--repo", "--base", "--ticket", "--ticket-file", "--issue"]);
+const VALUE_FLAGS = new Set(["--name", "--model", "--effort", "--repo", "--base", "--ticket", "--ticket-file", "--issue", "--agent"]);
 
 function parseFlags(args: string[]): { flags: Map<string, string>; fenced: boolean } {
   const flags = new Map<string, string>();
@@ -149,6 +151,9 @@ export function parseRunArgs(
     throw new UsageError("--issue needs a single-line value without control characters");
   }
 
-  const request = { name, model, repoRoot, baseRef, ticket: ticketText(flags), fenced };
+  const agent = flags.get("--agent") ?? "claude";
+  if (!(AGENTS as readonly string[]).includes(agent)) throw new UsageError(`--agent must be one of ${AGENTS.join(", ")}`);
+
+  const request = { name, model, repoRoot, baseRef, ticket: ticketText(flags), fenced, agent: agent as Agent };
   return { ...request, ...(effort === undefined ? {} : { effort }), ...(issue === undefined ? {} : { issue }) };
 }

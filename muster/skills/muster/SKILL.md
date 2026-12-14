@@ -39,8 +39,10 @@ The model sets the ceiling of what the worker can judge correctly; effort sets h
 Use these aliases, not full IDs: the adapter offers the newest models only under them, a full ID such as `claude-opus-5` is an older generation, and the session's own ID such as `claude-opus-5-5` is refused. `default` is refused too. `--effort` is optional; without it the worker runs at the adapter's default for that model (`high` for `haiku` in a real run). An effort the chosen model does not offer is refused. A refused model or effort's report lists every offered value with its display name.
 
 ```
-bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts run --name NAME --model MODEL [--effort EFFORT] [--unfenced] [--issue URL] --repo /abs/path/to/repo --ticket "TICKET TEXT"
+bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts run --name NAME --model MODEL [--effort EFFORT] [--agent claude|grok] [--unfenced] [--issue URL] --repo /abs/path/to/repo --ticket "TICKET TEXT"
 ```
+
+`--agent grok` runs the worker on Grok Build (`grok agent stdio`) instead of Claude: pick it for a ticket that needs Grok's X search. `--model` then takes a Grok model ID such as `grok-4.7`; the table above is for Claude. A fenced grok run needs the `muster` profile in `~/.grok/sandbox.toml`; see Confinement.
 
 Use `--ticket-file PATH` instead of `--ticket` for a long ticket. Add `--issue URL` to tie the run to the work item it serves, such as an `obsidian://` link to its pm card; muster stores the value in `meta.json` without reading it, and `/muster-runs` groups runs by it. Use `--base REF` to start from a ref other than HEAD. The worker's Bash runs inside the OS sandbox; add `--unfenced` to run it outside, for a ticket whose checks the sandbox cannot run, such as a suite that starts its own `sandbox-exec`; see Confinement. The first stdout line is `RUNDIR=<path>`; keep that path for collect. The last stdout line, printed as the turn ends, is the line `status NAME` prints at that moment, so the exit of the background `run` task tells you the outcome and you need no `status` call after it.
 
@@ -165,3 +167,15 @@ MUSTER_ALLOW_HOSTS=pypi.org,files.pythonhosted.org bun ${CLAUDE_PLUGIN_ROOT}/src
 
 - A request for any other host, a web fetch outside the list, and every web search is refused without a `question`. A worker that cannot proceed ends the run `BLOCKED`, and its report names the host.
 - The worker runs the model you named, in default permission mode, and loads no user or project settings.
+- A `--agent grok` worker gets none of the rules above, muster's default-mode gate included: its permission mode is whatever Grok's config and `~/.claude/settings.json` set, and its confinement is Grok's own sandbox profile. A fenced run starts it with `GROK_SANDBOX=muster`, an unfenced one with `GROK_SANDBOX=off`. The profile is defined by the person, not by muster, in `~/.grok/sandbox.toml`; without it a fenced grok run fails its handshake:
+
+```toml
+[profiles.muster]
+extends = "workspace"
+deny = ["~/.npmrc", "~/.config/gh/", "~/.git-credentials", "~/.config/git/credentials", "~/.netrc", "~/.aws/", "~/.docker/config.json", "~/Library/Keychains/", "~/.ssh/", "~/.pi/", "~/.config/gcloud/", "~/.kube/", "~/.cargo/credentials.toml", "~/.pypirc"]
+
+[profiles.muster.network]
+allow = ["registry.npmjs.org"]
+```
+
+  It is weaker than the Claude fence in four ways. Writes are allowed only in the worktree, `~/.grok` and the temp directories, and those include `/tmp`. The host list is enforced on macOS only through proxy variables, so a program that ignores them reaches any host, and `MUSTER_ALLOW_HOSTS` does not change it. Grok loads the person's Claude setup (`~/.claude/settings.json` permission rules, CLAUDE.md, Claude plugins and their hooks), so its tool calls rarely reach muster as a `question` and the path, Bash and tool rules above do not apply. The worker can read Grok's own login under `~/.grok`. Its commands cannot write `~/.grok/sandbox.toml` or `~/.grok/config.toml`, so it cannot loosen the profile its next turn starts under.

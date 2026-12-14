@@ -45,6 +45,17 @@ function refusal(argv: string[]): UsageError {
   throw new Error("expected a refusal");
 }
 
+describe("AgentFlag", () => {
+  test("T1: --agent defaults to claude and accepts grok", () => {
+    expect(parseRunArgs(valid(), env).agent).toBe("claude");
+    expect(parseRunArgs(valid(["--agent", "grok"]), env).agent).toBe("grok");
+  });
+
+  test("T2: an unknown --agent is refused, naming the agents muster can start", () => {
+    expect(refusal(valid(["--agent", "pi"])).message).toContain("claude, grok");
+  });
+});
+
 describe("RunRefusal", () => {
   test("H5: an invalid MUSTER_ALLOW_HOSTS entry is refused at dispatch, naming the entry, and no run dir is created", () => {
     for (const entry of ["https://x.org", "a.com:443", "*"]) {
@@ -114,6 +125,7 @@ describe("RunRefusal", () => {
       baseRef: "HEAD",
       ticket: "do it",
       fenced: true,
+      agent: "claude",
     });
     expect(existsSync(runPaths("a1", env).runDir)).toBe(false);
   });
