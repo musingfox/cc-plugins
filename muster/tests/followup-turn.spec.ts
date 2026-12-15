@@ -197,6 +197,21 @@ describe("OmpSwappedDirs", () => {
     expect(readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8")).not.toContain(realpathSync(target));
   });
 
+  test("O6: a search-path entry the worker turned into a symlink is left out of the next profile", async () => {
+    const layout = runPaths("a1", env());
+    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(omp()), exit: () => {} });
+    mkdirSync(join(import.meta.dir, "..", ".test-runs"), { recursive: true });
+    const target = mkdtempSync(join(import.meta.dir, "..", ".test-runs", "elsewhere-"));
+    symlinkSync(target, join(layout.cache, "bin"));
+    const withPath = { ...agentEnv(omp()), PATH: `${join(layout.cache, "bin")}:${process.env.PATH}` };
+    expect((await followupVerb("a1", "next", env(), { env: withPath, exit: () => {} })).exitCode).toBe(0);
+    try {
+      expect(readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8")).not.toContain(realpathSync(target));
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+
   test("O5: a worktree the worker turned into a symlink ends the turn before the agent starts", async () => {
     const layout = runPaths("a1", env());
     await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(omp()), exit: () => {} });

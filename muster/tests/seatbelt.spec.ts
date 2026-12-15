@@ -117,8 +117,7 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     try {
       expect(spawnSync("python3", ["-c", script, String(other.pid)], { encoding: "utf8" }).stdout).toContain("LEAK");
       const r = sh(profile, `python3 -c "$SCRIPT" ${other.pid}`, { SCRIPT: script });
-      expect(r.stdout).toContain("SANDBOXED");
-      expect(r.stdout).not.toContain("LEAK");
+      expect(r.stdout).toContain("none");
     } finally {
       other.kill();
     }
@@ -139,6 +138,8 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     writeFileSync(join(base, "runs", "b2", "REPORT.md"), "other run");
     refused(profile, "ls /private/tmp");
     expect(refused(profile, `cat "${join(base, "runs", "b2", "REPORT.md")}"`).stdout).not.toContain("other run");
+    writeFileSync(join(home, ".cache", "fish-init", "zoxide.fish"), "sibling");
+    expect(refused(profile, `cat "${join(home, ".cache", "fish-init", "zoxide.fish")}"`).stdout).not.toContain("sibling");
     expect(seatbeltProfile({ agent: "omp", home, musterBase: base, worktree: join(base, "w"), cache: join(base, "c"), readable: [join(home, ".omp", "agent", "bin")] })).not.toContain(join(home, ".omp", "agent", "bin"));
   });
 
@@ -151,6 +152,49 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     writeFileSync(profile, seatbeltProfile({ agent: "omp", home, musterBase: base, worktree: join(run, "worktree"), cache: join(run, "cache") }));
     expect(sh(profile, `cat "${join(home, ".omp", "agent", "login")}"`).stdout).toContain("readable");
     expect(refused(profile, `cat "${join(base, "runs", "b2", "REPORT.md")}"`).stdout).not.toContain("other run");
+  });
+
+  test("T14: the worker cannot write the muster base from a tree it writes, nor move its writable roots or the object store aside, nor plant a symlink in .git", () => {
+    const { run } = layout("omp");
+    const base = join(home, ".omp", "agent", "muster");
+    mkdirSync(join(base, "runs", "b2"), { recursive: true });
+    const profile = join(run, "launch", "inside.sb");
+    writeFileSync(profile, seatbeltProfile({ agent: "omp", home, musterBase: base, worktree: join(run, "worktree"), cache: join(run, "cache") }));
+    expect(sh(profile, `touch "${join(home, ".omp", "agent", "state")}"`).status).toBe(0);
+    refused(profile, `touch "${join(base, "runs", "b2", "ANSWER-1.json")}"`);
+    mkdirSync(join(run, "worktree", ".git", "objects", "info"), { recursive: true });
+    mkdirSync(join(home, ".omp", "run"), { recursive: true });
+    refused(profile, `mv "${join(run, "worktree", ".git", "objects", "info")}" "${join(run, "worktree", "oi")}"`);
+    refused(profile, `mv "${join(home, ".omp", "run")}" "${join(run, "worktree", "r")}"`);
+    refused(profile, `ln -s /etc/hosts "${join(run, "worktree", ".git", "planted")}"`);
+    expect(sh(profile, `ln -s /etc/hosts "${join(run, "worktree", "link")}"`).status).toBe(0);
+  });
+
+  test("T15: the worker reaches no service on localhost", async () => {
+    const { profile } = layout("agy");
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("ok") });
+    try {
+      const url = `http://127.0.0.1:${server.port}/`;
+      // Async: a synchronous spawn would block the server that has to answer.
+      expect(await new Response(Bun.spawn(["curl", "-s", url], { stdout: "pipe" }).stdout).text()).toBe("ok");
+      const inside = await new Response(Bun.spawn(["/usr/bin/sandbox-exec", "-f", profile, "/bin/sh", "-c", `echo SANDBOXED; curl -s "${url}"`], { stdout: "pipe" }).stdout).text();
+      expect(inside).toContain("SANDBOXED");
+      expect(inside).not.toContain("ok");
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("T16: the worker reads its agent's own files, not other tools' logins beside them or the agent's browser profiles", () => {
+    const agy = layout("agy");
+    writeFileSync(join(home, ".gemini", "oauth_creds.json"), "secret");
+    writeFileSync(join(home, ".gemini", "antigravity-cli", "state"), "readable");
+    expect(sh(agy.profile, `cat "${join(home, ".gemini", "antigravity-cli", "state")}"`).stdout).toContain("readable");
+    expect(refused(agy.profile, `cat "${join(home, ".gemini", "oauth_creds.json")}"`).stdout).not.toContain("secret");
+    const omp = layout("omp");
+    mkdirSync(join(home, ".omp", "browser-profiles"), { recursive: true });
+    writeFileSync(join(home, ".omp", "browser-profiles", "Cookies"), "secret");
+    expect(refused(omp.profile, `cat "${join(home, ".omp", "browser-profiles", "Cookies")}"`).stdout).not.toContain("secret");
   });
 
   test("T4: the worker cannot read a credential store, even inside a tree the search path opens", () => {

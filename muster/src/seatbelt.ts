@@ -18,11 +18,16 @@ const PROTECTED: Partial<Record<Agent, string[]>> = {
   omp: [".omp/agent/config.yml", ".omp/agent/extensions"],
   agy: [".gemini/antigravity-cli/settings.json", ".gemini/antigravity-cli/keybindings.json"],
 };
-// Home-relative paths each wrapped agent reads besides its state: its whole home, where its login, settings and
-// models live.
+// Home-relative paths each wrapped agent reads besides its state: where its login, settings, plugins and models live.
+// agy's sits in ~/.gemini beside other Google tools' logins and history, which it does not read.
 const AGENT_READS: Partial<Record<Agent, string[]>> = {
   omp: [".omp"],
-  agy: [".gemini"],
+  agy: [".gemini/antigravity-cli"],
+};
+// Inside an agent's home, what the agent does not need for an ACP turn: browser profiles with their cookies, and
+// connections to other hosts.
+const AGENT_HIDDEN: Partial<Record<Agent, string[]>> = {
+  omp: [".omp/browser-profiles", ".omp/puppeteer", ".omp/ssh-control", ".omp/remote-host", ".omp/browser-relay"],
 };
 // Home-relative files and trees any worker reads: git's own config, without which commits have no author; the
 // runtimes its commands start from the home (bun, and node through fnm); and ~/.agents, the skills and hook scripts
@@ -49,6 +54,12 @@ const NETWORK_SERVICES = [
 ];
 // The sockets a worker reaches besides its agent's own: DNS lookups and syslog.
 const SYSTEM_SOCKETS = ["/private/var/run/mDNSResponder", "/private/var/run/syslog"];
+
+// The directories a worker of this agent writes, so a caller can drop search-path entries inside them before
+// resolving symlinks the worker could have planted there.
+export function workerWrites(agent: Agent, home: string, userTemp?: string): string[] {
+  return [userTemp, ...(AGENT_WRITES[agent] ?? []).map((p) => join(home, p))].filter((p): p is string => typeof p === "string" && p !== "");
+}
 
 const quote = (path: string) => JSON.stringify(path.replace(/\/+$/, ""));
 const subpaths = (paths: string[]) => paths.map((p) => `(subpath ${quote(p)})`).join(" ");
@@ -77,7 +88,7 @@ export function seatbeltProfile(opts: {
 }): string {
   const inHome = (paths: string[] | undefined) => (paths ?? []).map((p) => join(opts.home, p));
   const agentWrites = inHome(AGENT_WRITES[opts.agent]);
-  const writable = [opts.userTemp, ...agentWrites].filter((p): p is string => typeof p === "string" && p !== "");
+  const writable = workerWrites(opts.agent, opts.home, opts.userTemp);
   // A search-path entry that holds the home, the muster base or a never-read root would open it; one inside a
   // writable directory could be swapped for a symlink before the next turn.
   const searchDirs = (opts.readable ?? []).filter(
@@ -88,19 +99,41 @@ export function seatbeltProfile(opts: {
       !writable.some((w) => within(p, w)),
   );
   const git = join(opts.worktree, ".git");
+  // Renaming a directory is checked against its own path only: every directory the worker writes, and those that
+  // hold what it may not write, are pinned so it cannot be moved aside, edited and moved back, or swapped for a link.
+  const pinned = [
+    ...writable,
+    opts.worktree,
+    opts.cache,
+    git,
+    join(git, "objects"),
+    join(git, "objects", "info"),
+    ...GIT_REDIRECTS.map((f) => join(git, f)),
+    ...inHome([...new Set((PROTECTED[opts.agent] ?? []).map((p) => dirname(p)))]),
+  ];
   return [
     BASE,
     "; muster",
     "(allow file-read-metadata)",
     `(allow file-read* ${subpaths([...SYSTEM_READS, ...inHome(AGENT_READS[opts.agent]), ...inHome(SHARED_READS), ...searchDirs, ...writable])})`,
+    ...(AGENT_HIDDEN[opts.agent] ? [`(deny file-read* file-write* ${subpaths(inHome(AGENT_HIDDEN[opts.agent]))})`] : []),
     `(deny file-read* (subpath ${quote(opts.musterBase)}))`,
     `(allow file-read* ${subpaths([opts.worktree, opts.cache])})`,
     `(allow file-write* ${subpaths(writable)})`,
-    `(deny file-write* ${subpaths(inHome(PROTECTED[opts.agent]))})`,
+    `(deny file-write* (subpath ${quote(opts.musterBase)}) ${subpaths(inHome(PROTECTED[opts.agent]))})`,
     `(allow file-write* ${subpaths([opts.worktree, opts.cache])})`,
-    `(deny file-write* ${literals([opts.worktree, opts.cache, git, ...GIT_REDIRECTS.map((f) => join(git, f)), ...inHome([...new Set((PROTECTED[opts.agent] ?? []).map((p) => dirname(p)))])])} (subpath ${quote(join(git, "hooks"))}))`,
+    `(deny file-write* ${literals(pinned)} (subpath ${quote(join(git, "hooks"))}))`,
+    // git outside the fence follows a symlink in .git, such as one standing in for a ref or the object store.
+    `(deny file-write-create (require-all (subpath ${quote(git)}) (vnode-type SYMLINK)))`,
+    // The base opens every terminal device; only a pty the worker opened itself carries the extension.
+    '(deny file-read* file-write* file-ioctl (regex #"^/dev/ttys[0-9]+$"))',
+    '(allow file-read* file-write* file-ioctl (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
+    // The base opens /private/var/db, which holds every process's unified log.
+    '(deny file-read* (subpath "/private/var/db/diagnostics") (subpath "/private/var/db/uuidtext"))',
     `(deny file-read* file-write* ${subpaths(CREDENTIAL_STORES.map((p) => join(opts.home, p)))})`,
     "(allow network-outbound (remote ip))",
+    // Services on this machine listen on localhost and act with the person's rights.
+    '(deny network-outbound (remote ip "localhost:*"))',
     "(allow network-bind network-inbound (local ip))",
     `(allow network-outbound (remote unix-socket ${[...SYSTEM_SOCKETS.map((p) => `(path-literal ${quote(p)})`), ...agentWrites.map((p) => `(subpath ${quote(p)})`)].join(" ")}))`,
     `(allow network-bind (local unix-socket ${agentWrites.map((p) => `(subpath ${quote(p)})`).join(" ")}))`,

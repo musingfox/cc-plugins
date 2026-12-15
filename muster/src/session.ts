@@ -5,7 +5,7 @@ import { LaunchError, openChannel, type Channel } from "./channel";
 import { createPermissionHandler } from "./escalation";
 import { handshake } from "./handshake";
 import { AGENTS, buildAgentLaunch, type Agent } from "./launch";
-import { seatbeltProfile } from "./seatbelt";
+import { seatbeltProfile, workerWrites } from "./seatbelt";
 import { gateEffort, gateModel } from "./model-gate";
 import { enforceDefaultMode } from "./mode-gate";
 import { buildFollowup, buildPrompt } from "./prompt";
@@ -257,6 +257,10 @@ async function runTurn(
       };
       if (!lstatOf(layout.cache)?.isDirectory()) rmSync(layout.cache, { recursive: true, force: true });
       mkdirSync(layout.cache, { recursive: true });
+      const home = realpathSync(env.HOME ?? homedir());
+      const userTemp = own(workerTempDirs()[0]);
+      const writes = [...workerWrites(agent, home, userTemp), ...workerWrites(agent, env.HOME ?? homedir(), workerTempDirs()[0]), spec.worktree, layout.cache];
+      const inWritable = (p: string) => writes.some((w) => w && `${p.replace(/\/+$/, "")}/`.startsWith(`${w.replace(/\/+$/, "")}/`));
       const worktree = own(spec.worktree);
       if (!worktree) throw new LaunchError(`the worktree ${spec.worktree} is no longer a directory`);
       // A missing or relative search-path entry is left out: a relative one would resolve against muster's cwd.
@@ -271,13 +275,15 @@ async function runTurn(
         launch.profilePath,
         seatbeltProfile({
           agent,
-          home: realpathSync(env.HOME ?? homedir()),
+          home,
           musterBase: realpathSync(dirname(dirname(layout.runDir))),
           worktree,
           cache: own(layout.cache) as string,
-          userTemp: own(workerTempDirs()[0]),
-          // The agent's own program: its argv names it by absolute path when MUSTER_AGENT_CMD does.
+          userTemp,
+          // The agent's own program and script: MUSTER_AGENT_CMD, set by the person, may name them by absolute path. An entry inside a directory the
+          // worker writes is dropped before it is resolved: the worker could have made it a link to anywhere.
           readable: [...(launch.env.PATH ?? "").split(":"), globalHooksPath(env), ...launch.argv.slice(3).filter((a) => a.startsWith("/")).map((a) => dirname(a))]
+            .filter((p) => p === undefined || !inWritable(p))
             .map(canonical)
             .filter((p): p is string => p !== undefined),
         }),
