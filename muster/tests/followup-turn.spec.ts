@@ -225,6 +225,32 @@ describe("OmpSwappedDirs", () => {
   });
 });
 
+describe("AgentStateDirs", () => {
+  const sc = () => {
+    const s = scenario({ replies: ["DONE\nok"] });
+    (s.results as Record<string, unknown>).initialize = { agentInfo: { name: "omp", version: "1.0.0" } };
+    return s;
+  };
+
+  test("A1: a fenced run creates the agent's state directories that are missing, since the profile pins them against the agent making them", async () => {
+    for (const [agent, dirs] of [["omp", [".omp/agent", ".omp/run", ".omp/logs", ".omp/cache"]], ["agy", [".gemini/antigravity-cli"]]] as const) {
+      const layout = runPaths(`run-${agent}`, env());
+      await runWorker({ ...request(true), agent }, layout, { env: agentEnv(sc()), exit: () => {} });
+      expect(readPhase(layout)).toMatchObject({ phase: "exited", reason: "turn-ended" });
+      for (const dir of dirs) expect(lstatSync(join(home, dir)).isDirectory()).toBe(true);
+    }
+  });
+
+  test("A2: a state directory that cannot be created ends the turn before the agent starts, naming it", async () => {
+    writeFileSync(join(home, ".omp"), "not a directory");
+    const layout = runPaths("a1", env());
+    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(sc()), exit: () => {} });
+    expect(readPhase(layout)).toMatchObject({ reason: "agent-launch-failed" });
+    expect(String(readPhase(layout)?.detail)).toContain(join(home, ".omp", "agent"));
+    expect(out(layout, "session/prompt")).toHaveLength(0);
+  });
+});
+
 describe("FollowUpResumesTheSession", () => {
   test("R1: followup on an exited run resumes the recorded session, prompts, writes the new report and exits", async () => {
     const layout = await firstTurn();

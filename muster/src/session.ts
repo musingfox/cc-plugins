@@ -263,6 +263,14 @@ async function runTurn(
       const inWritable = (p: string) => writes.some((w) => w && `${p.replace(/\/+$/, "")}/`.startsWith(`${w.replace(/\/+$/, "")}/`));
       const worktree = own(spec.worktree);
       if (!worktree) throw new LaunchError(`the worktree ${spec.worktree} is no longer a directory`);
+      // The profile pins each directory the worker writes, so the agent cannot create one that is missing.
+      for (const dir of workerWrites(agent, home)) {
+        try {
+          mkdirSync(dir, { recursive: true });
+        } catch (e) {
+          throw new LaunchError(`cannot create ${dir}, which the ${agent} worker writes: ${(e as Error).message}`);
+        }
+      }
       // A missing or relative search-path entry is left out: a relative one would resolve against muster's cwd.
       const canonical = (p: string | undefined) => {
         try {
