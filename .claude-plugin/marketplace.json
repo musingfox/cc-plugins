@@ -109,11 +109,6 @@
       "description": "Close out a task from what the conversation actually needs — docs, commit/push/release, task card, memory — and score the session 1-5 on every run, feeding ratings.jsonl for later review"
     },
     {
-      "name": "agy-dispatch",
-      "source": "./agy-dispatch",
-      "description": "[Experimental] Google Antigravity CLI (agy) as a second opinion and a delegate — a read-only review of your git diff returned as JSON findings, and tasks handed to agy in an isolated git worktree returned as a diff on an agy/<name> branch; runs only the official agy binary"
-    },
-    {
       "name": "quickbar",
       "source": "./quickbar",
       "description": "[Experimental] Your most-used slash commands and agent mentions, plus pinned ones, as a band of Buttons above the prompt — press one, or its letter (q–p) once ctrl+x tab focuses the band, to run it (Claude Mod)"
