@@ -188,7 +188,7 @@ Offload heavy work to [pi](https://github.com/earendil-works/pi) cheap/fast mode
 
 ### muster (Experimental)
 
-Unattended Claude workers over [ACP](https://agentclientprotocol.com) (claude-agent-acp, pinned by version): a coordinator dispatches headless workers, each optionally under a permission fence, and collects their result from a report file muster writes from each worker's final message:
+Unattended workers (Claude, Grok, omp or agy) over [ACP](https://agentclientprotocol.com) (claude-agent-acp for Claude, pinned by version): a coordinator dispatches headless workers, each optionally under a permission fence, and collects their result from a report file muster writes from each worker's final message:
 - **Ticket check**: before `run`, the coordinator has the `muster:contract-check` agent read the ticket and repository in a fresh context and report false premises, conflicts, gaps and unmeetable checks; its findings are advice the coordinator verifies, not a gate
 - **Permission fence**: workers run in default mode with no setting sources; only one-time allow and reject decisions are answered
 - **Model and effort per dispatch**: `--model` takes an alias (`haiku`, `sonnet`, `opus`, `fable`), since the adapter offers the newest models only under them, and the optional `--effort` sets how hard that model works; a value the adapter does not offer is refused with the offered values and their display names

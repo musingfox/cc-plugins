@@ -13,7 +13,7 @@ Needs Claude Code 2.1.287 or later, where Claude Mods are on by default. Built a
 
 Each fetch runs `omp usage --json` with `PI_CODING_AGENT_DIR` set to `$HOME/.omp/agent`
 and a 30 s limit (a cold fetch across all providers took about 10 s on 2026-09-25). The override matters: Claude Code may pass down a
-`PI_CODING_AGENT_DIR` of its own (pi-dispatch sets one), and omp reading that home answers
+`PI_CODING_AGENT_DIR` of its own (a pi-based tool may set one), and omp reading that home answers
 with exit 0 and no providers. `omp` is found on Claude Code's `PATH` (it usually lives in
 `~/.bun/bin`). With `HOME` unset, omp is not run, the band reads
 `Unavailable: HOME is unset`, and `/quota refresh` answers
