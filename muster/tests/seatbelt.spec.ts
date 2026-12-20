@@ -185,6 +185,24 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     }
   });
 
+  test("T17: the worker cannot open /dev/tty, the person's own terminal when muster runs from one, nor read the unified log", () => {
+    const { profile } = layout("omp");
+    // script gives its child a controlling terminal, as a person's terminal does; the agent's own stdio is a pipe, so it has no use for it.
+    const withTerminal = (argv: string[]) => spawnSync("/usr/bin/script", ["-q", "/dev/null", ...argv], { encoding: "utf8", input: "" });
+    const open = 'echo SANDBOXED; : < /dev/tty && echo READ-OPENED; echo MARK > /dev/tty && echo WRITE-OPENED';
+    const control = withTerminal(["/bin/sh", "-c", open]).stdout;
+    expect(control).toContain("READ-OPENED");
+    expect(control).toContain("WRITE-OPENED");
+    const fenced = withTerminal(["/usr/bin/sandbox-exec", "-f", profile, "/bin/sh", "-c", open]).stdout;
+    expect(fenced).toContain("SANDBOXED");
+    expect(fenced).not.toContain("OPENED");
+    expect(fenced).not.toContain("MARK");
+    for (const dir of ["/private/var/db/diagnostics", "/private/var/db/uuidtext"]) {
+      expect(spawnSync("ls", [dir], { encoding: "utf8" }).stdout).not.toBe("");
+      expect(refused(profile, `ls ${dir}`).stdout).toBe("SANDBOXED\n");
+    }
+  });
+
   test("T16: the worker reads its agent's own files, not other tools' logins beside them or the agent's browser profiles", () => {
     const agy = layout("agy");
     writeFileSync(join(home, ".gemini", "oauth_creds.json"), "secret");
