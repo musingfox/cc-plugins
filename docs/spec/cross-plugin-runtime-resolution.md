@@ -1,12 +1,12 @@
 ---
 id: cross-plugin-runtime-resolution
-status: accepted
+status: superseded
 scope:
   - "method/scripts/**"
 verify: check:test -z "$(find . -path ./pi-dispatch -prune -o \( -name pi-dispatch.sh -o -name pi-worktree.sh \) -print 2>/dev/null)"
 related: [dispatch-verdict-from-file]
 source: null
-adr: null
+adr: docs/decisions/0003-muster-replaces-pi-dispatch-and-agy-dispatch.md
 ---
 Plugins that need pi-dispatch's runtime resolve it at execution time through a
 sibling resolver — never by vendoring a copy of the script. No script in

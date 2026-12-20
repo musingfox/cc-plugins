@@ -29,8 +29,8 @@ assert_contains "$(front cross-plugin-runtime-resolution)" '"method/scripts/**"'
 assert_contains "$(front dispatch-verdict-from-file)" '"method/scripts/**"' "spec dispatch-verdict-from-file: scope is method/scripts"
 judge="$(front judge-seats-cannot-edit)"
 assert_contains "$judge" '"method/agents/review.md"' "spec judge-seats-cannot-edit: scope names method/agents/review.md"
-assert_contains "$judge" 'pi-dispatch/agents/reviewer.md method/agents/review.md' "spec judge-seats-cannot-edit: verify reads method/agents/review.md"
+assert_contains "$judge" "grep -h '^tools:' method/agents/review.md" "spec judge-seats-cannot-edit: verify reads method/agents/review.md"
 
 # The verify holds because it reads the file, not because the file is missing.
 assert_exit 0 test -f "$TOP/method/agents/review.md"
-assert_exit 0 bash -c "cd '$TOP' && grep -h '^tools:' pi-dispatch/agents/reviewer.md method/agents/review.md | grep -c '^tools:' | grep -qx 2"
+assert_exit 0 bash -c "cd '$TOP' && grep -h '^tools:' method/agents/review.md | grep -c '^tools:' | grep -qx 1"

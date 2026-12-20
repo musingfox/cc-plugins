@@ -1,13 +1,13 @@
 ---
 id: quota-ends-the-batch
-status: accepted
+status: superseded
 scope:
   - "pi-dispatch/scripts/pi-poll.sh"
   - "pi-dispatch/scripts/pi-agent.sh"
 verify: check:bash pi-dispatch/tests/poll-test.sh && bash pi-dispatch/tests/agent-test.sh
 related: [dispatch-write-targets-declared, dispatch-verdict-from-file]
 source: null
-adr: null
+adr: docs/decisions/0003-muster-replaces-pi-dispatch-and-agy-dispatch.md
 ---
 A worker that ends with `QUOTA` or `QUOTA-WINDOW` ends its batch. The consumer
 never re-dispatches that work on the same routing, and it stops every sibling

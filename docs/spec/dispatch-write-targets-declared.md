@@ -1,13 +1,13 @@
 ---
 id: dispatch-write-targets-declared
-status: accepted
+status: superseded
 scope:
   - "pi-dispatch/scripts/pi-dispatch.sh"
   - "pi-dispatch/extensions/worktree-fence.ts"
 verify: check:bash pi-dispatch/tests/writable-test.sh
 related: [dispatch-verdict-from-file, quota-ends-the-batch]
 source: null
-adr: null
+adr: docs/decisions/0003-muster-replaces-pi-dispatch-and-agy-dispatch.md
 ---
 Every file a brief tells a pi worker to write outside its worktree must be
 declared to pi-dispatch in `PI_WRITABLE_FILES`. Never assume the file is
