@@ -26,7 +26,7 @@ for id in cross-plugin-runtime-resolution dispatch-verdict-from-file judge-seats
   assert_eq "" "$(printf '%s\n' "$fm" | grep -E 'context''-flow|spiral''/' || true)" "spec $id: scope and verify name no retired path"
 done
 assert_contains "$(front cross-plugin-runtime-resolution)" '"method/scripts/**"' "spec cross-plugin-runtime-resolution: scope is method/scripts"
-assert_contains "$(front dispatch-verdict-from-file)" '"method/scripts/**"' "spec dispatch-verdict-from-file: scope is method/scripts"
+assert_contains "$(front dispatch-verdict-from-file)" '"muster/src/report.ts"' "spec dispatch-verdict-from-file: scope is muster's report"
 judge="$(front judge-seats-cannot-edit)"
 assert_contains "$judge" '"method/agents/review.md"' "spec judge-seats-cannot-edit: scope names method/agents/review.md"
 assert_contains "$judge" "grep -h '^tools:' method/agents/review.md" "spec judge-seats-cannot-edit: verify reads method/agents/review.md"

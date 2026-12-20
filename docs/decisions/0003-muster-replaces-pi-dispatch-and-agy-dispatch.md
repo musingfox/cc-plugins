@@ -33,7 +33,7 @@ Chosen option: "one skill; retire pi-dispatch and agy-dispatch", because a one-s
   * agy-review's plan-mode read-only, its JSON findings schema and its review of uncommitted work.
 * Kept: cross-family review, now a muster run with `--agent agy` (`muster/skills/muster/SKILL.md`, the paragraph after the `--agent` paragraph).
 * Not supported by either design: changing a worker's model mid-run. A new run with `--base` continues the branch.
-* The specs `quota-ends-the-batch`, `dispatch-write-targets-declared` and `cross-plugin-runtime-resolution` are superseded by this decision and kept as history. `judge-seats-cannot-edit` and `dispatch-verdict-from-file` stay accepted with pi-dispatch dropped from their scope.
+* The specs `quota-ends-the-batch`, `dispatch-write-targets-declared` and `cross-plugin-runtime-resolution` are superseded by this decision and kept as history. `judge-seats-cannot-edit` stays accepted with pi-dispatch dropped from its scope. `dispatch-verdict-from-file` stays accepted, rewritten for muster's `REPORT.md`, since method's scripts dispatch no worker.
 
 ## Pros and Cons of the Options
 
