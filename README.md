@@ -171,21 +171,6 @@ Personal Obsidian vault project management through the Obsidian CLI:
 /plugin install obsidian-workspace
 ```
 
-### pi-dispatch (Experimental)
-
-Offload heavy work to [pi](https://github.com/earendil-works/pi) cheap/fast models so Claude only writes briefs and reviews summaries — saving tokens:
-- **`agents/reviewer.md`**: independent contract judge — given ONLY the contract, the deliverable paths, and the check output, returns an evidence-backed PASS/FAIL per clause; never sees the worker transcript, never runs offload verbs. Main runs the `pi-agent.sh` verbs and dispatches the reviewer itself.
-- **`pi-agent.sh`**: name-addressed unified verbs (`start/send/poll/peek/ls/stop/watch`) mirroring native sub-agent UX; `send` resumes a finished worker's session, `watch` feeds the Monitor tool for push notifications
-- **`pi-dispatch.sh`**: launches one brief on a cheap/fast pi model in the background (routed by one `PI_DISPATCH_CMD`), returns a run handle instantly — dispatch N briefs for parallel fan-out
-- **`pi-poll.sh` / `pi-stop.sh`**: idempotent one-line status polls and group-kill cancel; `pi-worktree.sh` isolates parallel code-writing tasks in git worktrees
-- **Claude reviews, workers write**: main thread issues briefs, collects diffs/summaries, and does the final review — all reading/reasoning/generation happens inside pi, off Claude's context
-- **Prerequisite**: `pi` CLI installed and authenticated (`PI_DISPATCH_CMD` selects another pi-compatible binary such as omp)
-
-**Installation:**
-```bash
-/plugin install pi-dispatch
-```
-
 ### muster (Experimental)
 
 Unattended workers (Claude, Grok, omp or agy) over [ACP](https://agentclientprotocol.com) (claude-agent-acp for Claude, pinned by version): a coordinator dispatches headless workers, each optionally under a permission fence, and collects their result from a report file muster writes from each worker's final message:
@@ -356,7 +341,6 @@ cc-plugins/
 ├── obsidian-workspace/ skills: pm · templates, tests · hooks: register (Claude Mod)
 ├── omp-quota/          hooks: register (Claude Mod) · tests
 ├── quickbar/           hooks: register (Claude Mod) · tests
-├── pi-dispatch/        skills: pi-dispatch · agents: reviewer · scripts, shims, extensions, tests
 ├── spec/               skills: spec, glossary · scripts: spec.sh · tests
 ├── viz/                skills: viz-inline, viz-render · lib, tests
 ├── wizard/             skills: wizard

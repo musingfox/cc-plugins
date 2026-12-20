@@ -7,11 +7,11 @@ fail() { echo "  ✗ $*"; exit 1; }
 n="$(grep -c 'skills: pm · templates, tests' README.md || true)"
 [ "$n" -eq 1 ] || fail "root README tree line count is $n, want 1"
 
-n="$(awk '/^### Obsidian Workspace/,/^### pi-dispatch/' README.md | grep -ci 'tickets' || true)"
+n="$(awk '/^### Obsidian Workspace/,/^### muster/' README.md | grep -ci 'tickets' || true)"
 [ "$n" -ge 1 ] || fail "root README Obsidian Workspace section must mention tickets"
 
-order="$(grep -oE '^├── (obsidian-workspace|pi-dispatch)/' README.md | paste -sd, -)"
-[ "$order" = '├── obsidian-workspace/,├── pi-dispatch/' ] || fail "tree order is $order"
+order="$(grep -oE '^├── (obsidian-workspace|omp-quota)/' README.md | paste -sd, -)"
+[ "$order" = '├── obsidian-workspace/,├── omp-quota/' ] || fail "tree order is $order"
 
 n="$(awk '/^## Skills/,/^## How It Works/' obsidian-workspace/README.md | grep -c 'tickets' || true)"
 [ "$n" -eq 1 ] || fail "plugin Skills section tickets count is $n, want 1"
@@ -39,7 +39,7 @@ n="$(grep -ci 'skills-only' obsidian-workspace/.claude-plugin/plugin.json || tru
 [ "$n" -eq 0 ] || fail "plugin.json skills-only count is $n, want 0"
 n="$(grep -ci 'skills-only' obsidian-workspace/README.md || true)"
 [ "$n" -eq 0 ] || fail "obw README skills-only count is $n, want 0"
-n="$(awk '/^### Obsidian Workspace/,/^### pi-dispatch/' README.md | grep -ci 'skills-only' || true)"
+n="$(awk '/^### Obsidian Workspace/,/^### muster/' README.md | grep -ci 'skills-only' || true)"
 [ "$n" -eq 0 ] || fail "root README Obsidian Workspace section skills-only count is $n, want 0"
 
 n="$(grep -o '"description": "[^"]*"' obsidian-workspace/.claude-plugin/plugin.json | grep -c '/issue' || true)"
@@ -48,7 +48,7 @@ n="$(awk '/"name": "obsidian-workspace"/,/}/' .claude-plugin/marketplace.json | 
 [ "$n" -ge 1 ] || fail "marketplace.json obw entry must mention /issue"
 n="$(grep -c '/issue' obsidian-workspace/README.md || true)"
 [ "$n" -ge 1 ] || fail "obw README must mention /issue"
-n="$(awk '/^### Obsidian Workspace/,/^### pi-dispatch/' README.md | grep -c '/issue' || true)"
+n="$(awk '/^### Obsidian Workspace/,/^### muster/' README.md | grep -c '/issue' || true)"
 [ "$n" -ge 1 ] || fail "root README Obsidian Workspace section must mention /issue"
 
 n="$(grep -cF '├── obsidian-workspace/ skills: pm · templates, tests · hooks: register (Claude Mod)' README.md || true)"
@@ -109,7 +109,7 @@ for f in obsidian-workspace/skills/pm/SKILL.md obsidian-workspace/skills/pm/refe
   n="$(grep -cE 'obw:(jot|init)|default_folder|filename_strategy|timestamp-title|--folder|--tag|Unicode|daily:append' "$f" || true)"
   [ "$n" -eq 0 ] || fail "$f still names a removed command, note folder, filename strategy, tag flag, Unicode filenames or daily capture, got $n"
 done
-n="$(awk '/^### Obsidian Workspace/,/^### pi-dispatch/' README.md | grep -cE 'obw:(jot|init)|timestamp-title|--folder' || true)"
+n="$(awk '/^### Obsidian Workspace/,/^### muster/' README.md | grep -cE 'obw:(jot|init)|timestamp-title|--folder' || true)"
 [ "$n" -eq 0 ] || fail "root README Obsidian Workspace section still names a removed command, got $n"
 n="$(grep -rlE '\bjot\b|obw:init' obsidian-workspace/evals | wc -l | tr -d ' ' || true)"
 [ "$n" -eq 0 ] || fail "$n eval files still target a removed skill"
