@@ -171,42 +171,12 @@ Personal Obsidian vault project management through the Obsidian CLI:
 /plugin install obsidian-workspace
 ```
 
-### pi-dispatch (Experimental)
-
-Offload heavy work to [pi](https://github.com/earendil-works/pi) cheap/fast models so Claude only writes briefs and reviews summaries — saving tokens:
-- **`agents/reviewer.md`**: independent contract judge — given ONLY the contract, the deliverable paths, and the check output, returns an evidence-backed PASS/FAIL per clause; never sees the worker transcript, never runs offload verbs. Main runs the `pi-agent.sh` verbs and dispatches the reviewer itself.
-- **`pi-agent.sh`**: name-addressed unified verbs (`start/send/poll/peek/ls/stop/watch`) mirroring native sub-agent UX; `send` resumes a finished worker's session, `watch` feeds the Monitor tool for push notifications
-- **`pi-dispatch.sh`**: launches one brief on a cheap/fast pi model in the background (routed by one `PI_DISPATCH_CMD`), returns a run handle instantly — dispatch N briefs for parallel fan-out
-- **`pi-poll.sh` / `pi-stop.sh`**: idempotent one-line status polls and group-kill cancel; `pi-worktree.sh` isolates parallel code-writing tasks in git worktrees
-- **Claude reviews, workers write**: main thread issues briefs, collects diffs/summaries, and does the final review — all reading/reasoning/generation happens inside pi, off Claude's context
-- **Prerequisite**: `pi` CLI installed and authenticated (`PI_DISPATCH_CMD` selects another pi-compatible binary such as omp)
-
-**Installation:**
-```bash
-/plugin install pi-dispatch
-```
-
-### agy-dispatch (Experimental)
-
-Second-opinion code review and delegated tasks from the [Google Antigravity CLI](https://antigravity.google) (`agy`):
-- **`agy-review` skill**: runs the official `agy` binary read-only (`--mode plan`, `claude-opus-5-5-high`) on `git diff HEAD` or any `git diff` arguments, and returns findings as JSON (file, line, issue, severity) enforced by a fixed schema
-- **`agy-delegate` skill**: hands one task to agy (`claude-sonnet-5-5-medium`, writes fenced to the worktree by macOS `sandbox-exec`) in a throwaway git worktree started from `HEAD`; the change comes back as a diff and as one commit on an `agy/<name>` branch for Claude to review, squash-merge or delete; long tasks run as Claude Code background tasks, several in parallel
-- **Workspace guard**: HEAD, tracked changes and non-ignored untracked files of your checkout (and, for delegation, its branches and tags) are compared before and after each run; any change is an error
-- **Fails fast**: not signed in, quota exhausted, timeout and off-schema output each exit with their own code instead of hanging
-- **A supplement, not a gate**: agy's Opus reviewing Claude's Opus is the same model family
-- **Prerequisite**: `agy` installed and signed in (`agy login`), and `jq`. The plugin never reads agy's credentials
-
-**Installation:**
-```bash
-/plugin install agy-dispatch
-```
-
 ### muster (Experimental)
 
-Unattended Claude workers over [ACP](https://agentclientprotocol.com) (claude-agent-acp, pinned by version): a coordinator dispatches headless workers, each optionally under a permission fence, and collects their result from a report file muster writes from each worker's final message:
+Unattended workers (Claude, Grok, omp or agy) over [ACP](https://agentclientprotocol.com) (claude-agent-acp for Claude, pinned by version): a coordinator dispatches headless workers, each optionally under a permission fence, and collects their result from a report file muster writes from each worker's final message:
 - **Ticket check**: before `run`, the coordinator has the `muster:contract-check` agent read the ticket and repository in a fresh context and report false premises, conflicts, gaps and unmeetable checks; its findings are advice the coordinator verifies, not a gate
-- **Permission fence**: workers run in default mode with no setting sources; only one-time allow and reject decisions are answered
-- **Model and effort per dispatch**: `--model` takes an alias (`haiku`, `sonnet`, `opus`, `fable`), since the adapter offers the newest models only under them, and the optional `--effort` sets how hard that model works; a value the adapter does not offer is refused with the offered values and their display names
+- **Permission fence**: Claude workers run in default mode with no setting sources; only one-time allow and reject decisions are answered (Grok, omp and agy workers have their own fences: see Confinement in `muster/skills/muster/SKILL.md`)
+- **Model and effort per dispatch**: for Claude, `--model` takes an alias (`haiku`, `sonnet`, `opus`, `fable`), since the adapter offers the newest models only under them; other agents take a value from their own model list; and the optional `--effort` sets how hard that model works; a value the adapter does not offer is refused with the offered values and their display names
 - **Event log**: every worker run records its events for replay after the fact
 - **Run log**: muster appends one JSON line per turn start, turn end, settled permission request and clean to `log.jsonl` in its base directory (`MUSTER_HOME`, or `~/.cache/muster`), beside `runs/`; each line names the run's `project` (its main checkout, even when `--repo` is a linked worktree); it holds the full ticket, follow-up and report text, and outlives `muster clean`, so runs can be compared later and a turn with a start but no end marks a run that crashed
 - **File-based escalation**: when a worker needs a human, the client writes `QUESTION-<n>.json` and the request blocks until `ANSWER-<n>.json` exists
@@ -216,7 +186,7 @@ Unattended Claude workers over [ACP](https://agentclientprotocol.com) (claude-ag
 - **Runs pane**: `/muster-runs` opens a pane; the pane lists the runs this session dispatched until they are cleaned, grouped by the `--issue` URL each was dispatched with; arrows and Enter fold an issue, show a run's report, BLOCKED reason, open questions, where its plan stands and what the worker last said, open the issue link, or put a line about the run in your prompt for the coordinator
 - **Own clone per run**: each worker runs in a `git clone --no-hardlinks` of your repo under the run directory, so nothing it runs can move your refs, as long as your repo is outside `/tmp`, `/private/tmp` and `$TMPDIR` (`muster run` refuses one under them); muster fetches its `muster/<name>` branch back at the end of every turn, and cleanup is `muster clean NAME`, which removes the run directory once the turn has ended and refuses one whose branch could not be fetched back; `muster status` shows `deps=<copied>/<total>`, how many of the directories holding a lockfile had their dependencies copied into the clone, when the run records them
 
-Bash runs inside Claude Code's OS sandbox: Bash writes are confined to the worktree and the system temp directories, plus a per-run tool cache so `npm install` and `bun install` work, and reads are not confined, except for credential stores (`~/.npmrc`, `~/.config/gh`, `~/.git-credentials`, `~/.config/git/credentials`, `~/.netrc`, `~/.aws`, `~/.docker/config.json`, `~/.ssh`, `~/.pi`, `~/.config/gcloud`, `~/.kube`, `~/.cargo/credentials.toml`, `~/.pypirc`, `~/Library/Keychains`), which are denied. The list is best-effort: it does not follow symlink targets or env overrides such as `XDG_CONFIG_HOME`. Network for Bash and web fetch alike is limited to a built-in allowlist (registry.npmjs.org only; github.com is off it so a worker cannot push with your git credentials), extendable per dispatch through `MUSTER_ALLOW_HOSTS`; a host off the list, and any web search, is refused without a question. The worker's tools are a fixed list with claude.ai connectors off. `muster run` refuses a `--repo` or `MUSTER_HOME` under `/tmp`, `/private/tmp` or `$TMPDIR`, because the sandbox leaves those writable and a worker could then write the repository's refs or answer its own questions. `muster run --unfenced` drops the sandbox and leaves the clone as the only isolation, for a ticket whose checks the sandbox cannot run, such as a suite that starts its own `sandbox-exec`.
+For a Claude worker, Bash runs inside Claude Code's OS sandbox: Bash writes are confined to the worktree and the system temp directories, plus a per-run tool cache so `npm install` and `bun install` work, and reads are not confined, except for credential stores (`~/.npmrc`, `~/.config/gh`, `~/.git-credentials`, `~/.config/git/credentials`, `~/.netrc`, `~/.aws`, `~/.docker/config.json`, `~/.ssh`, `~/.pi`, `~/.config/gcloud`, `~/.kube`, `~/.cargo/credentials.toml`, `~/.pypirc`, `~/Library/Keychains`), which are denied. The list is best-effort: it does not follow symlink targets or env overrides such as `XDG_CONFIG_HOME`. Network for Bash and web fetch alike is limited to a built-in allowlist (registry.npmjs.org only; github.com is off it so a worker cannot push with your git credentials), extendable per dispatch through `MUSTER_ALLOW_HOSTS`; a host off the list, and any web search, is refused without a question. The worker's tools are a fixed list with claude.ai connectors off. `muster run` refuses a `--repo` or `MUSTER_HOME` under `/tmp`, `/private/tmp` or `$TMPDIR`, because the sandbox leaves those writable and a worker could then write the repository's refs or answer its own questions. Grok, omp and agy workers are fenced differently (Grok by its own sandbox profile, omp and agy by a closed-by-default Seatbelt profile); see Confinement in `muster/skills/muster/SKILL.md`. `muster run --unfenced` drops the sandbox and leaves the clone as the only isolation, for a ticket whose checks the sandbox cannot run, such as a suite that starts its own `sandbox-exec`.
 
 **Installation:**
 ```bash
@@ -357,7 +327,6 @@ cc-plugins/
 ├── .githooks/                        # commit-msg, pre-commit (version bump), post-commit, pre-push (guard)
 ├── adr/                skills: adr · hooks: guard-adr · scripts: adr-status.sh, adr-field.sh · tests
 ├── agent-browser/      skills: agent-browser, playwright, web-test
-├── agy-dispatch/       skills: agy-review, agy-delegate · scripts: agy-review.sh, agy-delegate.sh · tests
 ├── apple-podcasts/     skills: apple-podcasts-fetch
 ├── browser/            skills: browser · bin: search-mcp, zen-agent, open · lib · .mcp.json · package.json
 ├── calendar/          hooks: register (Claude Mod) · tests
@@ -372,7 +341,6 @@ cc-plugins/
 ├── obsidian-workspace/ skills: pm · templates, tests · hooks: register (Claude Mod)
 ├── omp-quota/          hooks: register (Claude Mod) · tests
 ├── quickbar/           hooks: register (Claude Mod) · tests
-├── pi-dispatch/        skills: pi-dispatch · agents: reviewer · scripts, shims, extensions, tests
 ├── spec/               skills: spec, glossary · scripts: spec.sh · tests
 ├── viz/                skills: viz-inline, viz-render · lib, tests
 ├── wizard/             skills: wizard

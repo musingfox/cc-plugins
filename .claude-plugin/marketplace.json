@@ -59,11 +59,6 @@
       "description": "Obsidian Workspace — project-scoped vault project management. /obw:pm is the one command: it owns setup, folder layout and templates, files tasks and docs under pm/<project>/ by their content, and splits a spec into blocking tickets; /issue is a Claude Mod pane that lists a view of the project's dashboard, draws Mermaid as text diagrams, and can open a card in the browser through viz. Vault I/O uses the Obsidian CLI via the official obsidian-cli skill."
     },
     {
-      "name": "pi-dispatch",
-      "source": "./pi-dispatch",
-      "description": "[Experimental] Offload heavy work to cheap/fast models via pi — background dispatch + idempotent poll + worktree isolation, so Claude only issues briefs, reviews results, and scales to parallel tasks while saving tokens"
-    },
-    {
       "name": "wizard",
       "source": "./wizard",
       "description": "Generate an interactive bash wizard that walks a human through the steps only a human can perform — dashboard logins, credential capture, CI secret writes, one-off migrations"
@@ -101,17 +96,12 @@
     {
       "name": "muster",
       "source": "./muster",
-      "description": "[Experimental] Unattended Claude workers over ACP — a coordinator dispatches headless workers with an optional permission fence, an event log, file-based escalation and report-file completion; a Claude Mod band shows in-flight workers (needs Claude Code 2.1.304+)"
+      "description": "[Experimental] Unattended workers (Claude, Grok, omp or agy) over ACP — a coordinator dispatches headless workers with an optional permission fence, an event log, file-based escalation and report-file completion; a Claude Mod band shows in-flight workers (needs Claude Code 2.1.304+)"
     },
     {
       "name": "wrap-up",
       "source": "./wrap-up",
       "description": "Close out a task from what the conversation actually needs — docs, commit/push/release, task card, memory — and score the session 1-5 on every run, feeding ratings.jsonl for later review"
-    },
-    {
-      "name": "agy-dispatch",
-      "source": "./agy-dispatch",
-      "description": "[Experimental] Google Antigravity CLI (agy) as a second opinion and a delegate — a read-only review of your git diff returned as JSON findings, and tasks handed to agy in an isolated git worktree returned as a diff on an agy/<name> branch; runs only the official agy binary"
     },
     {
       "name": "quickbar",

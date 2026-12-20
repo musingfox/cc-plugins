@@ -17,12 +17,9 @@ METHOD_TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export METHOD_TESTS_DIR
 
 # Each test runs with a scrubbed environment. The scripts under test must not pick
-# up the caller's GIT_*, METHOD_* or session variables, and the operator's
-# PI_DISPATCH_CMD routing must not reach the fixtures. PI_REAL_GIT is the
-# exception: inside a pi worker PATH starts with the git shim, which refuses to
-# run without it. PI_CWD stays out, so the shim passes straight through.
+# up the caller's GIT_*, METHOD_* or session variables.
 KEEP=("METHOD_TESTS_DIR=$METHOD_TESTS_DIR")
-for v in PATH HOME TMPDIR USER LOGNAME SHELL TERM LANG PI_REAL_GIT $(compgen -e | grep '^LC_'); do
+for v in PATH HOME TMPDIR USER LOGNAME SHELL TERM LANG $(compgen -e | grep '^LC_'); do
   [ -n "${!v+x}" ] && KEEP+=("$v=${!v}")
 done
 

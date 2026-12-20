@@ -13,8 +13,8 @@ n="$(printf '%s\n' "$section" | grep -c 'CONTEXT.md' || true)"
 n="$(printf '%s\n' "$section" | grep -cF '/spec:glossary' || true)"
 [ "$n" -ge 1 ] || fail "Spec section must mention /spec:glossary"
 
-order="$(grep -oE '^├── (pi-dispatch|spec|viz)/' README.md | paste -sd, -)"
-[ "$order" = '├── pi-dispatch/,├── spec/,├── viz/' ] || fail "tree order is $order"
+order="$(grep -oE '^├── (quickbar|spec|viz)/' README.md | paste -sd, -)"
+[ "$order" = '├── quickbar/,├── spec/,├── viz/' ] || fail "tree order is $order"
 
 n="$(grep -c 'CONTEXT.md' spec/README.md || true)"
 [ "$n" -ge 1 ] || fail "spec/README.md must mention CONTEXT.md"
@@ -26,5 +26,5 @@ moved="$(awk '
   /^├── viz\// { print; if (spec != "") print spec; spec = ""; next }
   { print }
 ' README.md)"
-moved_order="$(printf '%s\n' "$moved" | grep -oE '^├── (pi-dispatch|spec|viz)/' | paste -sd, -)"
+moved_order="$(printf '%s\n' "$moved" | grep -oE '^├── (quickbar|spec|viz)/' | paste -sd, -)"
 [ "$moved_order" != "$order" ] || fail "moving spec after viz must change tree order"

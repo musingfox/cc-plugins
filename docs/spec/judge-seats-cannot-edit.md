@@ -2,9 +2,8 @@
 id: judge-seats-cannot-edit
 status: accepted
 scope:
-  - "pi-dispatch/agents/reviewer.md"
   - "method/agents/review.md"
-verify: check:! grep -h '^tools:' pi-dispatch/agents/reviewer.md method/agents/review.md | grep -qw Edit
+verify: check:! grep -h '^tools:' method/agents/review.md | grep -qw Edit
 related: [dispatch-verdict-from-file]
 source: null
 adr: null

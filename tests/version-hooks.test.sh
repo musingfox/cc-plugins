@@ -12,21 +12,8 @@ export GIT_CONFIG_NOSYSTEM=1
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOKSDIR="$ROOT/.githooks"
 
-# The runner keeps PATH, which may lead with a git shim that exits unless
-# PI_REAL_GIT is set. env -i drops that variable, so prefer a real git binary.
-real_git=""
-IFS=':' read -r -a _path_dirs <<< "$PATH"
-for _dir in "${_path_dirs[@]}"; do
-  [ -n "$_dir" ] && [ -x "$_dir/git" ] || continue
-  if grep -q 'PI_REAL_GIT' "$_dir/git" 2>/dev/null; then
-    continue
-  fi
-  real_git="$_dir/git"
-  break
-done
+real_git="$(command -v git || true)"
 [ -n "$real_git" ] || { printf 'FAIL: no git on PATH\n' >&2; exit 1; }
-PATH="$(dirname "$real_git"):$PATH"
-export PATH
 hash -r 2>/dev/null || true
 
 REAL_HEAD="$(git -C "$ROOT" rev-parse HEAD)"
