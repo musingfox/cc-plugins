@@ -6,8 +6,9 @@
 //
 // argv: --disclaim|--held GRACE_MS RESULT_PATH AGENT_CWD AGENT_ARGV...
 // muster starts it outside the worktree, so a bunfig.toml or .env the worker wrote there does not configure it.
-import { openSync, writeFileSync } from "node:fs";
+import { openSync } from "node:fs";
 import { dlopen, FFIType, ptr } from "bun:ffi";
+import { writeAtomic } from "./layout";
 import { reapResponsibleTo, responsibleFor, type ReapResult } from "./reap";
 
 const [mode, grace, result, cwd, ...agentArgv] = process.argv.slice(2);
@@ -35,7 +36,7 @@ const libc = () =>
 function fail(message: string): never {
   process.stderr.write(`muster reaper: ${message}\n`);
   try {
-    writeFileSync(result, JSON.stringify({ orphans: [], error: message } satisfies ReapResult));
+    writeAtomic(result, JSON.stringify({ orphans: [], error: message } satisfies ReapResult));
   } catch {
     // muster records that the reaper did not report
   }
@@ -123,7 +124,8 @@ try {
   outcome = { orphans: [], error: (e as Error).message };
 }
 try {
-  writeFileSync(result, JSON.stringify(outcome));
+  // A verb that settles a crashed turn may read the file at any moment: it sees no file or a whole one.
+  writeAtomic(result, JSON.stringify(outcome));
 } catch (e) {
   process.stderr.write(`muster reaper: cannot write ${result}: ${(e as Error).message}\n`);
 }

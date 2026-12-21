@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunDir, readPhase, runPaths, writeAtomic, writePhase, type RunPaths } from "../src/layout";
-import { lib, reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
+import { lib, REAPER, reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
 import { readStatus, renderStatus } from "../src/status";
 
 let home: string;
@@ -86,4 +86,21 @@ describe("Reap", () => {
     expect(readPhase(layout)?.reaped).toBe(true);
     expect(renderStatus(readStatus(layout.runDir))).not.toContain("orphans=");
   });
+
+  // reap.json starts as a hard link to another file: a write in place would go through the link and change that
+  // file, while a temp file renamed over reap.json replaces only the name. So the other file shows how it was written.
+  for (const [label, args] of [
+    ["once the agent has ended", (result: string) => ["--disclaim", "300", result, home, "/usr/bin/true"]],
+    ["when it fails", (result: string) => ["--held", "300", result, home]],
+  ] as const) {
+    test(`U10: the reaper writes reap.json whole, by rename, ${label}`, () => {
+      const other = join(home, "other.json");
+      writeFileSync(other, "untouched");
+      linkSync(other, layout.reap);
+      const run = Bun.spawnSync([process.execPath, REAPER, ...args(layout.reap)], { cwd: home, stdio: ["ignore", "ignore", "pipe"] });
+      expect(run.stderr.toString()).not.toContain("cannot write");
+      expect(readFileSync(other, "utf8")).toBe("untouched");
+      expect(Array.isArray(JSON.parse(readFileSync(layout.reap, "utf8")).orphans)).toBe(true);
+    });
+  }
 });
