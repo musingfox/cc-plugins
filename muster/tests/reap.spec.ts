@@ -125,6 +125,22 @@ describe("ReaperClient", () => {
     expect(exited).not.toBe("timeout");
     expect(Array.isArray(JSON.parse(readFileSync(layout.reap, "utf8")).orphans)).toBe(true);
   }, 20000);
+
+  // The signal lands at some point of the reaper's startup: before its handlers (it dies before it spawned the
+  // agent), or after (it ends the agent). Either way no agent may be left, which is what this asserts.
+  test("U13: a SIGTERM during the reaper's startup leaves no agent running", async () => {
+    const marker = "600.4242";
+    const reaper = Bun.spawn(
+      [process.execPath, REAPER, "--disclaim", "300", String(process.pid), layout.reap, home, "/bin/sleep", marker],
+      { cwd: home, stdio: ["ignore", "ignore", "ignore"] },
+    );
+    reaper.kill("SIGTERM");
+    const exited = await Promise.race([reaper.exited, Bun.sleep(15000).then(() => "timeout" as const)]);
+    if (exited === "timeout") reaper.kill("SIGKILL");
+    expect(exited).not.toBe("timeout");
+    const left = Bun.spawnSync(["pgrep", "-f", `sleep ${marker}`]);
+    expect(left.stdout.toString().trim()).toBe("");
+  }, 20000);
 });
 
 // A client that died mid-turn leaves its reaper ending the agent and what the turn started; until the reaper is

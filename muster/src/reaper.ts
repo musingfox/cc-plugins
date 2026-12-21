@@ -92,6 +92,21 @@ if (mode === "--disclaim") {
   execDisclaimed([process.execPath, process.argv[1], "--held", grace, clientArg, result, cwd, ...agentArgv]);
 }
 if (mode !== "--held" || !(graceMs > 0) || !(clientPid > 0) || agentArgv.length === 0) fail(`usage: reaper.ts --disclaim GRACE_MS CLIENT_PID RESULT CWD ARGV...`);
+// The handlers are installed before the agent exists: a stop that lands while the agent starts ends it as soon as
+// it does, instead of killing the reaper and leaving the agent running.
+let agent: ReturnType<typeof Bun.spawn> | undefined;
+let ending = false;
+let killTimer: ReturnType<typeof setTimeout> | undefined;
+const endAgent = () => {
+  if (ending) return;
+  ending = true;
+  if (!agent) return;
+  agent.kill("SIGTERM");
+  killTimer = setTimeout(() => agent?.kill("SIGKILL"), graceMs);
+};
+const SIGNALS: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+for (const signal of SIGNALS) process.on(signal, endAgent);
+
 // Reaping by a responsible process that is not this one would end the person's processes.
 try {
   if (responsibleFor(process.pid) !== process.pid) fail("the reaper is not its own responsible process");
@@ -99,25 +114,21 @@ try {
   fail(`cannot read the responsible process: ${(e as Error).message}`);
 }
 
-let agent: ReturnType<typeof Bun.spawn>;
 try {
   agent = Bun.spawn(agentArgv, { cwd, env: process.env, stdio: ["inherit", "inherit", "inherit"] });
 } catch (e) {
   fail(`failed to launch ${agentArgv[0]}: ${(e as Error).message}`);
+}
+// A signal that came before the spawn ends the agent now that there is one.
+if (ending) {
+  ending = false;
+  endAgent();
 }
 // muster's pipes are the agent's alone: its stdout reaches end of file when the agent exits.
 const devNull = openSync("/dev/null", "r+");
 libc().dup2(devNull, 0);
 libc().dup2(devNull, 1);
 
-let killTimer: ReturnType<typeof setTimeout> | undefined;
-const endAgent = () => {
-  if (killTimer) return;
-  agent.kill("SIGTERM");
-  killTimer = setTimeout(() => agent.kill("SIGKILL"), graceMs);
-};
-const SIGNALS: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
-for (const signal of SIGNALS) process.on(signal, endAgent);
 // The client is the reaper's parent while it lives; a reaper whose parent is anyone else was orphaned, perhaps
 // before it got here, and the first check says so.
 const clientGone = () => process.ppid !== clientPid;
