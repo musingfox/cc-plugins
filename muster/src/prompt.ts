@@ -2,9 +2,9 @@ import { isAbsolute } from "node:path";
 import { UsageError } from "./layout";
 
 // muster writes REPORT.md from this final message, so the worker writes no file outside its worktree.
-// The client exits when the turn ends, which ends the worker's background processes with it.
+// When the turn ends, muster ends every process the turn started, background and daemonized ones included (see reaper.ts).
 const FINAL_MESSAGE = [
-  "You are not woken when a background task finishes, and background processes end with the turn.",
+  "You are not woken when a background task finishes, and when the turn ends muster ends every process you started, background and detached ones included.",
   "Wait for every command in the foreground before you end your turn.",
   "End each turn with a final message whose first line is exactly DONE or BLOCKED, with nothing else on that line.",
   "After it, write only what your commits do not show: the checks you ran and their results, each check you could not run here (a real browser, the full check script, another host) with the command and expected result for whoever can, what is left open, and the reason when BLOCKED.",

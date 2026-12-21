@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { type Env, runPaths } from "../layout";
+import { settleAbandonedTurn } from "../reap";
 import { readStatus, renderStatus } from "../status";
 
 export interface VerbResult {
@@ -13,6 +14,7 @@ export function statusVerb(name: string, env: Env): VerbResult {
   if (!existsSync(p.meta)) {
     return { exitCode: 1, stdout: "", stderr: `no such run: ${name}\n` };
   }
+  settleAbandonedTurn(p);
   return { exitCode: 0, stdout: `${renderStatus(readStatus(p.runDir))}\n`, stderr: "" };
 }
 

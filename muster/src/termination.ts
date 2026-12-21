@@ -22,6 +22,10 @@ export type TerminatorOptions = {
   env?: Env;
   exit?: (code: number) => void;
   fetchBack?: () => void;
+  // Called once the agent has ended, before the report and the fetch-back: records what the turn left running.
+  reap?: () => void;
+  // How long the agent's process gets after SIGTERM before SIGKILL; the kill grace by default.
+  exitGraceMs?: number;
   // Called once the report and the exited phase are written, before the exit.
   onEnded?: () => void;
 };
@@ -99,12 +103,17 @@ export function createTerminator(opts: TerminatorOptions) {
     if (turn) await within(turn.then(noop, noop), grace);
     if (channel && !exited) {
       signal(channel.pid, "SIGTERM");
-      if (!(await within(channel.exited, grace))) {
+      if (!(await within(channel.exited, opts.exitGraceMs ?? grace))) {
         signal(channel.pid, "SIGKILL");
         await within(channel.exited, grace);
       }
     }
 
+    try {
+      opts.reap?.();
+    } catch (e) {
+      log(`reap failed: ${(e as Error).message}`);
+    }
     try {
       const report = readReport(layout.report);
       if (report.kind === "none" || report.kind === "malformed") {

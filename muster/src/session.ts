@@ -10,6 +10,7 @@ import { gateEffort, gateModel } from "./model-gate";
 import { enforceDefaultMode } from "./mode-gate";
 import { buildFollowup, buildPrompt } from "./prompt";
 import { createProgressWriter, createReplyReader } from "./progress";
+import { missingReapSymbol, REAPER_GRACES, reaperArgv, recordReap } from "./reap";
 import { createRunDir, readPhase, writeAtomic, writePhase, type Phase, type RunPaths } from "./layout";
 import { copyDeps } from "./deps";
 import { writeTurnReport } from "./report";
@@ -34,6 +35,8 @@ export type WorkerOptions = {
   env?: Record<string, string | undefined>;
   exit?: (code: number) => void;
   copyDeps?: typeof copyDeps;
+  // Why the turn's processes cannot be reaped here, if they cannot.
+  reapSupport?: () => string | undefined;
 };
 
 // The exit reason of a client whose turn ended normally.
@@ -228,8 +231,32 @@ async function runTurn(
     });
   };
 
+  // The previous turn's reap does not stand for this one. Without the symbols the reaper needs, the agent starts
+  // as it did before muster reaped, and the run says its processes were not reaped.
+  rmSync(layout.reap, { force: true });
+  const unreapable = (opts.reapSupport ?? missingReapSymbol)();
+  const reapError = unreapable === undefined ? undefined : `muster cannot reap on this system: ${unreapable}`;
+  writePhase(layout, { reaped: false, orphans: undefined, reapError, reaper: undefined });
+  const reaping = reapError === undefined;
+  const grace = killGraceMs(env);
+  // How long the agent's end can take: with the reaper, its exit waits for the turn's processes to end.
+  const exitGraceMs = reaping ? REAPER_GRACES * grace : grace;
   const state: TerminatorState = {};
-  const term = createTerminator({ layout, state, env, exit, fetchBack: () => fetchBack(), onEnded: logTurnEnd });
+  const term = createTerminator({
+    layout,
+    state,
+    env,
+    exit,
+    fetchBack: () => fetchBack(),
+    // A launch that failed started nothing to reap.
+    reap: () => {
+      if (!reaping) return;
+      if (state.channel) recordReap(layout);
+      else writePhase(layout, { reaped: true });
+    },
+    exitGraceMs,
+    onEnded: logTurnEnd,
+  });
 
   let channel: Channel;
   try {
@@ -297,13 +324,19 @@ async function runTurn(
         }),
       );
     }
+    // The reaper starts the agent, so the agent's program is looked up here, as Bun.spawn would have: on the
+    // agent's PATH, else muster's. A missing one still fails the launch.
+    const program = Bun.which(launch.argv[0], { PATH: launch.env.PATH ?? process.env.PATH ?? "", cwd: spec.worktree });
+    if (!program) throw new LaunchError(`failed to launch ${launch.argv[0]}: not found`);
+    // The reaper runs from the launch cache, which the worker cannot write; the agent from the worktree.
     channel = await openChannel({
-      argv: launch.argv,
+      argv: reaping ? reaperArgv({ graceMs: grace, result: layout.reap, cwd: spec.worktree }, [program, ...launch.argv.slice(1)]) : launch.argv,
       env: launch.env,
-      cwd: spec.worktree,
+      cwd: reaping ? layout.launchCache : spec.worktree,
       eventsPath: layout.events,
       stderrPath: layout.stderrLog,
     });
+    if (reaping) writePhase(layout, { reaper: channel.pid });
   } catch (e) {
     if (e instanceof LaunchError) {
       await term.terminate("agent-launch-failed", e.message);
@@ -369,8 +402,9 @@ async function runTurn(
   try {
     result = (await pending) as TurnResult | null;
   } catch (e) {
-    const grace = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), killGraceMs(env)));
-    const exitCode = await Promise.race([channel.exited, grace]);
+    // channel.exited is the reaper's exit, which can take as long as the terminator waits for it.
+    const exitWait = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), exitGraceMs));
+    const exitCode = await Promise.race([channel.exited, exitWait]);
     if (exitCode !== undefined) await term.terminate("agent-exited", `exit code ${exitCode}`);
     else await term.terminate("prompt-error", (e as Error).message);
     return;
@@ -382,9 +416,16 @@ async function runTurn(
     return;
   }
 
-  // The agent ends before the report and the fetch-back: the run reads as done only once the client is exiting.
+  // The agent and what the turn started end before the report and the fetch-back: the run reads as done only
+  // once the client is exiting, and nothing left running changes the clone after the fetch. The reaper exits
+  // only once it has ended the turn's processes.
   term.dispose();
   await channel.close();
+  try {
+    if (reaping) recordReap(layout);
+  } catch (e) {
+    process.stderr.write(`muster: reap record failed: ${(e as Error).message}\n`);
+  }
   try {
     writeTurnReport(layout.report, reply.take());
   } catch (e) {
