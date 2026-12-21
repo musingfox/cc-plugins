@@ -239,6 +239,8 @@ async function runTurn(
   writePhase(layout, { reaped: false, orphans: undefined, reapError, reaper: undefined });
   const reaping = reapError === undefined;
   const grace = killGraceMs(env);
+  // How long the agent's end can take: with the reaper, its exit waits for the turn's processes to end.
+  const exitGraceMs = reaping ? REAPER_GRACES * grace : grace;
   const state: TerminatorState = {};
   const term = createTerminator({
     layout,
@@ -252,7 +254,7 @@ async function runTurn(
       if (state.channel) recordReap(layout);
       else writePhase(layout, { reaped: true });
     },
-    exitGraceMs: reaping ? REAPER_GRACES * grace : grace,
+    exitGraceMs,
     onEnded: logTurnEnd,
   });
 
@@ -400,8 +402,9 @@ async function runTurn(
   try {
     result = (await pending) as TurnResult | null;
   } catch (e) {
-    const grace = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), killGraceMs(env)));
-    const exitCode = await Promise.race([channel.exited, grace]);
+    // channel.exited is the reaper's exit, which can take as long as the terminator waits for it.
+    const exitWait = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), exitGraceMs));
+    const exitCode = await Promise.race([channel.exited, exitWait]);
     if (exitCode !== undefined) await term.terminate("agent-exited", `exit code ${exitCode}`);
     else await term.terminate("prompt-error", (e as Error).message);
     return;

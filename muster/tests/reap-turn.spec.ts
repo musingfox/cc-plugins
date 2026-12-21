@@ -182,6 +182,17 @@ describe("ReapTurn", () => {
     expect(await survivors()).toEqual([]);
   }), TEST_MS);
 
+  test("R6: an agent crash while a child ignores SIGTERM is still agent-exited, not prompt-error", owning(async () => {
+    const layout = runPaths("a1", env());
+    // The reaper's exit waits out a kill grace for the child that ignores SIGTERM, longer than one grace.
+    const stubborn = `perl -e '$SIG{TERM}="IGNORE"; sleep 600' & echo $! > ${join(pids, "background.pid")}`;
+    const sc = scenario({ spawn: [stubborn, "kill -9 $PPID"], promptDelayMs: 10000 });
+    await runWorker(request(), layout, { env: agentEnv(sc), exit: () => {} });
+    expect(readPhase(layout)?.reason).toBe("agent-exited");
+    expect(await waitFor(() => pidFiles(["background"]).length === 1)).toBe(true);
+    expect(await waitFor(() => !pidAlive(pidFiles(["background"])[0]))).toBe(true);
+  }), TEST_MS);
+
   test("R5: a macOS without the reaper's private symbols still runs the turn, unreaped, and says so", owning(async () => {
     const layout = runPaths("a1", env());
     const reapSupport = () => missingReapSymbol(["responsibility_no_such_symbol"]);
