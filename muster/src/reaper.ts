@@ -28,7 +28,7 @@ const libc = () =>
     posix_spawn_file_actions_init: { args: [FFIType.ptr], returns: FFIType.i32 },
     posix_spawn_file_actions_addinherit_np: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
     responsibility_spawnattrs_setdisclaim: { args: [FFIType.ptr, FFIType.bool], returns: FFIType.i32 },
-    posix_spawn: { args: [FFIType.ptr, FFIType.cstring, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+    posix_spawn: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
     dup2: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
   }).symbols;
 
@@ -45,32 +45,40 @@ function fail(message: string): never {
 // Replaces this process with argv, keeping its pid and its stdin, stdout and stderr, and disclaiming responsibility.
 function execDisclaimed(argv: string[]): never {
   const s = libc();
-  const keep: Buffer[] = [];
+  // ptr() hands C a bare address, which keeps nothing alive: every buffer whose address C reads is held here until
+  // posix_spawn has returned, so the collector cannot free one while a later allocation runs.
+  const keep: ArrayBufferView[] = [];
+  const pin = <T extends ArrayBufferView>(b: T): T => {
+    keep.push(b);
+    return b;
+  };
+  const cString = (text: string) => pin(Buffer.from(`${text}\0`));
   const cArray = (items: string[]) => {
-    const out = new BigUint64Array(items.length + 1);
+    const out = pin(new BigUint64Array(items.length + 1));
     items.forEach((item, i) => {
-      const b = Buffer.from(`${item}\0`);
-      keep.push(b);
-      out[i] = BigInt(ptr(b));
+      out[i] = BigInt(ptr(cString(item)));
     });
     return out;
   };
-  const attr = new BigUint64Array(1);
-  const actions = new BigUint64Array(1);
+  const attr = pin(new BigUint64Array(1));
+  const actions = pin(new BigUint64Array(1));
   const check = (what: string, rc: number) => {
     if (rc !== 0) fail(`${what} failed: errno ${rc}`);
   };
   check("posix_spawnattr_init", s.posix_spawnattr_init(ptr(attr)));
   check("posix_spawn_file_actions_init", s.posix_spawn_file_actions_init(ptr(actions)));
   for (const fd of [0, 1, 2]) check("addinherit", s.posix_spawn_file_actions_addinherit_np(ptr(actions), fd));
-  check("setsigdefault", s.posix_spawnattr_setsigdefault(ptr(attr), ptr(new Uint32Array([0xffffffff]))));
-  check("setsigmask", s.posix_spawnattr_setsigmask(ptr(attr), ptr(new Uint32Array([0]))));
+  check("setsigdefault", s.posix_spawnattr_setsigdefault(ptr(attr), ptr(pin(new Uint32Array([0xffffffff])))));
+  check("setsigmask", s.posix_spawnattr_setsigmask(ptr(attr), ptr(pin(new Uint32Array([0])))));
   const flags = POSIX_SPAWN_SETEXEC | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT;
   check("setflags", s.posix_spawnattr_setflags(ptr(attr), flags));
   check("setdisclaim", s.responsibility_spawnattrs_setdisclaim(ptr(attr), true));
-  const env = Object.entries(process.env).map(([k, v]) => `${k}=${v}`);
-  const rc = s.posix_spawn(ptr(new Int32Array(1)), argv[0], ptr(actions), ptr(attr), ptr(cArray(argv)), ptr(cArray(env)));
-  fail(`exec of ${argv[0]} failed: errno ${rc}`);
+  const path = cString(argv[0]);
+  const argvArray = cArray(argv);
+  const envArray = cArray(Object.entries(process.env).map(([k, v]) => `${k}=${v}`));
+  const pid = pin(new Int32Array(1));
+  const rc = s.posix_spawn(ptr(pid), ptr(path), ptr(actions), ptr(attr), ptr(argvArray), ptr(envArray));
+  fail(`exec of ${argv[0]} failed: errno ${rc} (${keep.length} buffers held)`);
 }
 
 if (mode === "--disclaim") {
