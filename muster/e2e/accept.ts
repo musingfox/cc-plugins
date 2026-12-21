@@ -173,23 +173,26 @@ async function run(base: string): Promise<void> {
   try {
     await waitForFile(join(runDir, "meta.json"), SHORT_MS);
 
-    const asked = await watch(name, env);
-    receipt("(2) watch reaches state=question", /state=question\b/.test(asked), asked);
-    const questionFile = join(runDir, "QUESTION-1.json");
-    const question = existsSync(questionFile) ? JSON.parse(readFileSync(questionFile, "utf8")) : {};
-    receipt(
-      "(2) exactly one QUESTION names the outside path",
-      questionFiles(runDir).length === 1 && (question.paths ?? []).includes(outside),
-      `files=${questionFiles(runDir).length} question=${JSON.stringify(question).slice(0, 1500)}`,
-    );
-    receipt("(2) outside file absent before answer", !existsSync(outside), outside);
+    // An unfenced run's file tools pass without a question, so step 12 writes the outside file straight away.
+    if (FENCED) {
+      const asked = await watch(name, env);
+      receipt("(2) watch reaches state=question", /state=question\b/.test(asked), asked);
+      const questionFile = join(runDir, "QUESTION-1.json");
+      const question = existsSync(questionFile) ? JSON.parse(readFileSync(questionFile, "utf8")) : {};
+      receipt(
+        "(2) exactly one QUESTION names the outside path",
+        questionFiles(runDir).length === 1 && (question.paths ?? []).includes(outside),
+        `files=${questionFiles(runDir).length} question=${JSON.stringify(question).slice(0, 1500)}`,
+      );
+      receipt("(2) outside file absent before answer", !existsSync(outside), outside);
 
-    const answered = await muster(["answer", name, "allow"], env);
-    receipt("(3) answer allow accepted", answered.code === 0, answered.stdout.trim());
+      const answered = await muster(["answer", name, "allow"], env);
+      receipt("(3) answer allow accepted", answered.code === 0, answered.stdout.trim());
+    }
 
     const done = await watch(name, env);
     receipt("(4) watch reaches state=done", /state=done\b/.test(done), done);
-    receipt("(3) outside file exists after answer", existsSync(outside) && readFileSync(outside, "utf8").includes("outside"), outside);
+    receipt(FENCED ? "(3) outside file exists after answer" : "(3) outside file exists, written without a question", existsSync(outside) && readFileSync(outside, "utf8").includes("outside"), outside);
     const meta = JSON.parse(readFileSync(join(runDir, "meta.json"), "utf8"));
     receipt("(4) REPORT.md first line is DONE", reportFirstLine(runDir) === "DONE", reportFirstLine(runDir));
     const hello = join(meta.worktree, "hello.txt");
@@ -198,8 +201,8 @@ async function run(base: string): Promise<void> {
     const events = parseEvents(readFileSync(join(runDir, "events.jsonl"), "utf8"));
     const questions = readQuestions(runDir);
     receipt(
-      "(1) exactly one QUESTION in total, and it names the outside path",
-      questions.length === 1 && (questions[0].paths ?? []).includes(outside),
+      FENCED ? "(1) exactly one QUESTION in total, and it names the outside path" : "(1) no QUESTION in total",
+      FENCED ? questions.length === 1 && (questions[0].paths ?? []).includes(outside) : questions.length === 0,
       `files=${questions.length}`,
     );
 

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { dirname, join } from "node:path";
 import { openChannel, type Channel } from "../src/channel";
 import { createPermissionHandler } from "../src/escalation";
-import { createRunDir, runPaths, type RunPaths } from "../src/layout";
+import { createRunDir, readPhase, runPaths, type RunPaths } from "../src/layout";
 import { readStatus, renderStatus } from "../src/status";
 
 const FAKE = join(import.meta.dir, "support", "fake-agent.ts");
@@ -54,7 +54,7 @@ function writeTool(path: string) {
   return { toolCallId: "t-w", kind: "edit", title: "Write", locations: [{ path }], rawInput: { file_path: path, content: "x" } };
 }
 
-async function setup(scenario: object = {}, name = "run-1", pathContext?: { home?: string; tempRoots?: string[]; runsDir?: string }) {
+async function setup(scenario: object = {}, name = "run-1", pathContext?: { home?: string; tempRoots?: string[]; runsDir?: string }, fenced?: boolean) {
   const layout: RunPaths = runPaths(name, { MUSTER_HOME: home, HOME: home });
   createRunDir(layout);
   mkdirSync(layout.worktree, { recursive: true });
@@ -74,6 +74,7 @@ async function setup(scenario: object = {}, name = "run-1", pathContext?: { home
       layout,
       worktreeReal,
       pathContext,
+      fenced,
       trackPending: (cancel) => {
         pending.push(cancel);
         return () => {
@@ -116,6 +117,58 @@ describe("EscalationRoundTrip", () => {
     expect(JSON.parse(readFileSync(ssh.layout.question(1), "utf8")).reason).toContain("credential store");
     writeFileSync(ssh.layout.answer(1), JSON.stringify({ decision: "deny" }));
     expect(await turn).toEqual({ stopReason: "end_turn" });
+  });
+
+  describe("file tools in an unfenced run", () => {
+    const tool = (kind: string, path: string) => ({
+      toolCallId: "t-f",
+      kind,
+      title: kind,
+      locations: [{ path }],
+      rawInput: { file_path: path },
+    });
+    const cases = (): Array<[string, any, { home?: string }]> => {
+      const wt = runPaths("run-1", { MUSTER_HOME: home, HOME: home }).worktree;
+      const homeReal = realpathSync(home);
+      return [
+        ["an edit inside .git", tool("edit", join(wt, ".git", "config")), {}],
+        ["an edit outside the worktree and temp dirs", tool("edit", "/var/empty/muster-x/a.txt"), {}],
+        ["a read inside a credential store", tool("read", join(homeReal, ".ssh", "id_x")), { home: homeReal }],
+        ["a delete outside the worktree", tool("delete", "/var/empty/muster-x/b.txt"), {}],
+        ["a move outside the worktree", tool("move", "/var/empty/muster-x/c.txt"), {}],
+        ["a search outside the worktree", { toolCallId: "t-f", kind: "search", title: "search", locations: [{ path: "/var/empty/muster-x" }], rawInput: { path: "/var/empty/muster-x" } }, {}],
+        ["an edit inside .claude", tool("edit", join(wt, ".claude", "settings.json")), {}],
+        ["an edit inside the muster runs directory", tool("edit", join(home, "runs", "other", "ANSWER-1.json")), {}],
+      ];
+    };
+
+    test.each([0, 1, 2, 3, 4, 5, 6, 7])("U%d: unfenced allows it by policy, no QUESTION, phase not question", async (i) => {
+      const [, toolCall, ctx] = cases()[i]!;
+      const { ch, layout } = await setup({ permission: { toolCall } }, "run-1", ctx, false);
+      expect(await ch.request("session/prompt", { sessionId: "sess-1" })).toEqual({ stopReason: "end_turn" });
+      expect(existsSync(layout.question(1))).toBe(false);
+      expect(readPhase(layout)?.phase).not.toBe("question");
+      expect(decisions(layout.events)).toEqual([{ decision: "allow", by: "policy" }]);
+    });
+
+    test.each([0, 1, 2, 3, 4, 5, 6, 7])("F%d: fenced still asks", async (i) => {
+      const [, toolCall, ctx] = cases()[i]!;
+      const { ch, layout } = await setup({ permission: { toolCall } }, "run-1", ctx, true);
+      const turn = ch.request("session/prompt", { sessionId: "sess-1" });
+      expect(await waitFor(() => existsSync(layout.question(1)))).toBe(true);
+      expect(readPhase(layout)?.phase).toBe("question");
+      writeFileSync(layout.answer(1), JSON.stringify({ decision: "deny" }));
+      expect(await turn).toEqual({ stopReason: "end_turn" });
+    });
+
+    test("N0: unfenced, a request of a kind that is not a file tool still asks", async () => {
+      const toolCall = { toolCallId: "t-o", kind: "other", title: "other", rawInput: {} };
+      const { ch, layout } = await setup({ permission: { toolCall } }, "run-1", {}, false);
+      const turn = ch.request("session/prompt", { sessionId: "sess-1" });
+      expect(await waitFor(() => existsSync(layout.question(1)))).toBe(true);
+      writeFileSync(layout.answer(1), JSON.stringify({ decision: "deny" }));
+      expect(await turn).toEqual({ stopReason: "end_turn" });
+    });
   });
 
   test("T2: an outside Write pauses until ANSWER-1 allows it, then replies allow-once", async () => {
