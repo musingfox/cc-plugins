@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPhase, runPaths, writePhase, type RunPaths } from "../src/layout";
+import { missingReapSymbol } from "../src/reap";
 import { runWorker, type DispatchRequest } from "../src/session";
 import { pidAlive, readStatus } from "../src/status";
 import { cleanVerb } from "../src/verbs/clean";
@@ -179,6 +180,18 @@ describe("ReapTurn", () => {
     expect(readPhase(layout)?.reason).toBe("agent-exited");
     expect(pidFiles().length).toBe(3);
     expect(await survivors()).toEqual([]);
+  }), TEST_MS);
+
+  test("R5: a macOS without the reaper's private symbols still runs the turn, unreaped, and says so", owning(async () => {
+    const layout = runPaths("a1", env());
+    const reapSupport = () => missingReapSymbol(["responsibility_no_such_symbol"]);
+    await runWorker(request(), layout, { env: agentEnv(scenario({ spawn: children() })), exit: () => {}, reapSupport });
+    expect(readStatus(layout.runDir).state).toBe("done");
+    const phase = readPhase(layout);
+    expect(phase).toMatchObject({ reason: "turn-ended", reaped: false });
+    expect(phase?.reaper).toBeUndefined();
+    expect(String(phase?.reapError)).toContain("responsibility_no_such_symbol is missing from libSystem");
+    expect(readStatus(layout.runDir).orphans).toBe("unknown");
   }), TEST_MS);
 
   test("R4: a process of another run and an unrelated one survive the turn's end", owning(async () => {

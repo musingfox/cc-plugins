@@ -70,7 +70,7 @@ The status line carries `deps=<copied>/<total>` when the run records its depende
 
 Once a run has exited, the last fields of its status line are `exit-reason=<reason>` and, when the exit had a detail, `exit-detail=` followed by the detail as a JSON-quoted string. They appear whatever `REPORT.md` says: a turn that ended normally shows `exit-reason=turn-ended`, a `done` run included. A run whose turn is still in progress carries neither.
 
-`orphans=N` on the status line means N processes the turn started outlived muster's SIGKILL; `phase.json` names each under `orphans` with its pid and command. `orphans=unknown` means nothing could look for them, because the process that tracks the turn's processes was killed too (`reapError` in `phase.json` says so); `lsof +D <RUNDIR>/worktree` lists what still uses the clone. Either way the state is what it would be without them.
+`orphans=N` on the status line means N processes the turn started outlived muster's SIGKILL; `phase.json` names each under `orphans` with its pid and command. `orphans=unknown` means nothing could look for them: the process that tracks the turn's processes was killed too, or this macOS lacks the private calls muster tracks them with, in which case every turn runs without that tracking (`reapError` in `phase.json` says which); `lsof +D <RUNDIR>/worktree` lists what still uses the clone. Either way the state is what it would be without them.
 
 ## Answer
 

@@ -3,7 +3,7 @@ import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunDir, readPhase, runPaths, writeAtomic, writePhase, type RunPaths } from "../src/layout";
-import { lib, REAPER, reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
+import { lib, missingReapSymbol, REAPER, reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
 import { pidAlive, readStatus, renderStatus } from "../src/status";
 import { cleanVerb } from "../src/verbs/clean";
 import { followupVerb } from "../src/verbs/followup";
@@ -41,6 +41,11 @@ describe("Reap", () => {
     recordReap(layout);
     expect(readPhase(layout)).toMatchObject({ reaped: false, reapError: "proc_listallpids failed: returned 0, errno 1" });
     expect(renderStatus(readStatus(layout.runDir))).toContain(" orphans=unknown");
+  });
+
+  test("U11: a private symbol libSystem lacks is named, not thrown; the two the reaper needs are here", () => {
+    expect(missingReapSymbol(["responsibility_no_such_symbol"])).toContain("responsibility_no_such_symbol is missing from libSystem");
+    expect(missingReapSymbol()).toBeUndefined();
   });
 
   test("U2: what outlived the reap is recorded in phase.json and shown as orphans=N, the state otherwise unchanged", () => {

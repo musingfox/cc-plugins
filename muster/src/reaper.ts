@@ -45,7 +45,12 @@ function fail(message: string): never {
 
 // Replaces this process with argv, keeping its pid and its stdin, stdout and stderr, and disclaiming responsibility.
 function execDisclaimed(argv: string[]): never {
-  const s = libc();
+  let s: ReturnType<typeof libc>;
+  try {
+    s = libc();
+  } catch (e) {
+    fail(`cannot load posix_spawn and the disclaim attribute: ${(e as Error).message}`);
+  }
   // ptr() hands C a bare address, which keeps nothing alive: every buffer whose address C reads is held here until
   // posix_spawn has returned, so the collector cannot free one while a later allocation runs.
   const keep: ArrayBufferView[] = [];
@@ -87,7 +92,11 @@ if (mode === "--disclaim") {
 }
 if (mode !== "--held" || !(graceMs > 0) || agentArgv.length === 0) fail(`usage: reaper.ts --disclaim GRACE_MS RESULT CWD ARGV...`);
 // Reaping by a responsible process that is not this one would end the person's processes.
-if (responsibleFor(process.pid) !== process.pid) fail("the reaper is not its own responsible process");
+try {
+  if (responsibleFor(process.pid) !== process.pid) fail("the reaper is not its own responsible process");
+} catch (e) {
+  fail(`cannot read the responsible process: ${(e as Error).message}`);
+}
 
 let agent: ReturnType<typeof Bun.spawn>;
 try {

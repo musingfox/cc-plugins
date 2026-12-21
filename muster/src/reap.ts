@@ -63,6 +63,23 @@ export function lib(): LibProc {
   return libProc;
 }
 
+// The private libSystem symbols the reaper needs: one to disclaim, one to read who is responsible.
+export const REAP_SYMBOLS = ["responsibility_spawnattrs_setdisclaim", "responsibility_get_pid_responsible_for_pid"];
+
+// Why muster cannot reap here, or undefined when it can. A macOS that drops either private symbol must not fail
+// every turn: the turn then runs as it did before muster reaped, and says its processes were not reaped.
+export function missingReapSymbol(symbols: readonly string[] = REAP_SYMBOLS): string | undefined {
+  if (process.platform !== "darwin") return `reaping needs macOS, not ${process.platform}`;
+  for (const name of symbols) {
+    try {
+      dlopen("/usr/lib/libSystem.B.dylib", { [name]: { args: [], returns: FFIType.i32 } }).close();
+    } catch (e) {
+      return `${name} is missing from libSystem: ${(e as Error).message}`;
+    }
+  }
+  return undefined;
+}
+
 export function responsibleFor(pid: number): number {
   return lib().responsibleFor(pid);
 }
