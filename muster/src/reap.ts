@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dlopen, FFIType, ptr } from "bun:ffi";
+import { dlopen, FFIType, ptr, read } from "bun:ffi";
 import { readPhase, writePhase, type RunPaths } from "./layout";
 import { pidAlive } from "./status";
 
@@ -28,8 +28,9 @@ const POLL_MS = 20;
 // forked while the first two were sent.
 const SIGNALS: NodeJS.Signals[] = ["SIGTERM", "SIGKILL", "SIGKILL"];
 
-type LibProc = {
+export type LibProc = {
   listAllPids(buf: Int32Array): number;
+  errno(): number;
   bsdInfo(pid: number, buf: Uint8Array): number;
   responsibleFor(pid: number): number;
   sysctl(mib: Int32Array, value: Uint8Array, size: BigUint64Array): number;
@@ -46,16 +47,18 @@ function openLibProc(): LibProc {
     proc_pidinfo: { args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
     responsibility_get_pid_responsible_for_pid: { args: [FFIType.i32], returns: FFIType.i32 },
     sysctl: { args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.i32 },
+    __error: { args: [], returns: FFIType.ptr },
   });
   return {
     listAllPids: (buf) => symbols.proc_listallpids(ptr(buf), buf.byteLength),
+    errno: () => read.i32(symbols.__error()!, 0),
     bsdInfo: (pid, buf) => symbols.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0n, ptr(buf), buf.byteLength),
     responsibleFor: (pid) => symbols.responsibility_get_pid_responsible_for_pid(pid),
     sysctl: (mib, value, size) => symbols.sysctl(ptr(mib), mib.length, ptr(value), ptr(size), null, 0),
   };
 }
 
-function lib(): LibProc {
+export function lib(): LibProc {
   libProc ??= openLibProc();
   return libProc;
 }
@@ -64,25 +67,27 @@ export function responsibleFor(pid: number): number {
   return lib().responsibleFor(pid);
 }
 
-function allPids(): Int32Array {
+// proc_listallpids returns 0, not -1, when it fails (EPERM, say), and no process list is ever empty: either is an
+// error, so the reap fails closed rather than finding nothing to end.
+function allPids(libp: LibProc): Int32Array {
   for (let cap = 4096; ; cap *= 2) {
     const buf = new Int32Array(cap);
-    const n = lib().listAllPids(buf);
-    if (n < 0) throw new Error("proc_listallpids failed");
+    const n = libp.listAllPids(buf);
+    if (n <= 0) throw new Error(`proc_listallpids failed: returned ${n}, errno ${libp.errno()}`);
     if (n < cap) return buf.subarray(0, n);
   }
 }
 
-function argMax(): number {
+function argMax(libp: LibProc): number {
   const value = new Uint8Array(4);
-  if (lib().sysctl(new Int32Array([CTL_KERN, KERN_ARGMAX]), value, new BigUint64Array([4n])) !== 0) return 1 << 20;
+  if (libp.sysctl(new Int32Array([CTL_KERN, KERN_ARGMAX]), value, new BigUint64Array([4n])) !== 0) return 1 << 20;
   return new DataView(value.buffer).getInt32(0, true);
 }
 
 // KERN_PROCARGS2 is argc, the executable path, NUL padding, then the arguments.
-function commandOf(pid: number, name: string, buf: Uint8Array): string {
+function commandOf(libp: LibProc, pid: number, name: string, buf: Uint8Array): string {
   const size = new BigUint64Array([BigInt(buf.byteLength)]);
-  if (lib().sysctl(new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]), buf, size) !== 0 || size[0] < 4n) return name;
+  if (libp.sysctl(new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]), buf, size) !== 0 || size[0] < 4n) return name;
   const argc = new DataView(buf.buffer, buf.byteOffset).getInt32(0, true);
   const parts = Buffer.from(buf.subarray(4, Number(size[0]))).toString("utf8").split("\0");
   let i = 1;
@@ -91,25 +96,25 @@ function commandOf(pid: number, name: string, buf: Uint8Array): string {
 }
 
 // The living processes, root aside, whose responsible process is root.
-export function processesResponsibleTo(root: number): Orphan[] {
+export function processesResponsibleTo(root: number, libp: LibProc = lib()): Orphan[] {
   const info = new Uint8Array(BSDINFO_SIZE);
   const view = new DataView(info.buffer);
   const found: { pid: number; name: string }[] = [];
-  for (const pid of allPids()) {
-    if (pid <= 0 || pid === root || lib().responsibleFor(pid) !== root) continue;
-    if (lib().bsdInfo(pid, info) !== BSDINFO_SIZE || view.getUint32(4, true) === SZOMB) continue;
+  for (const pid of allPids(libp)) {
+    if (pid <= 0 || pid === root || libp.responsibleFor(pid) !== root) continue;
+    if (libp.bsdInfo(pid, info) !== BSDINFO_SIZE || view.getUint32(4, true) === SZOMB) continue;
     found.push({ pid, name: Buffer.from(info.subarray(64, 96)).toString("utf8").replace(/\0.*$/s, "") });
   }
   if (found.length === 0) return [];
-  const buf = new Uint8Array(argMax());
-  return found.map(({ pid, name }) => ({ pid, command: commandOf(pid, name, buf) }));
+  const buf = new Uint8Array(argMax(libp));
+  return found.map(({ pid, name }) => ({ pid, command: commandOf(libp, pid, name, buf) }));
 }
 
 // Ends every process whose responsible process is root and returns the ones still alive after it. root must be
 // its own responsible process: otherwise its responsible process is someone else's, the person's terminal say.
-export function reapResponsibleTo(root: number, graceMs: number): Orphan[] {
-  if (responsibleFor(root) !== root) throw new Error(`${root} is not its own responsible process`);
-  let found = processesResponsibleTo(root);
+export function reapResponsibleTo(root: number, graceMs: number, libp: LibProc = lib()): Orphan[] {
+  if (libp.responsibleFor(root) !== root) throw new Error(`${root} is not its own responsible process`);
+  let found = processesResponsibleTo(root, libp);
   for (const signal of SIGNALS) {
     if (found.length === 0) break;
     for (const { pid } of found) {
@@ -122,7 +127,7 @@ export function reapResponsibleTo(root: number, graceMs: number): Orphan[] {
     const end = Date.now() + graceMs;
     do {
       Bun.sleepSync(POLL_MS);
-      found = processesResponsibleTo(root);
+      found = processesResponsibleTo(root, libp);
     } while (found.length > 0 && Date.now() < end);
   }
   return found;

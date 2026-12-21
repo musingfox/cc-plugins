@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunDir, readPhase, runPaths, writeAtomic, writePhase, type RunPaths } from "../src/layout";
-import { reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
+import { lib, reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
 import { readStatus, renderStatus } from "../src/status";
 
 let home: string;
@@ -24,6 +24,20 @@ describe("Reap", () => {
   test("U1: a process that is not its own responsible process is refused as a root, so the person's processes are never reaped", () => {
     expect(responsibleFor(process.pid)).not.toBe(process.pid);
     expect(() => reapResponsibleTo(process.pid, 100)).toThrow("is not its own responsible process");
+  });
+
+  test("U8: a process list that comes back empty fails the reap, naming the cause, rather than finding nothing to end", () => {
+    // proc_listallpids returns 0 when it fails; here the process is its own responsible process, as a reaper is.
+    const failing = { ...lib(), listAllPids: () => 0, errno: () => 1, responsibleFor: (pid: number) => pid };
+    expect(() => reapResponsibleTo(process.pid, 100, failing)).toThrow("proc_listallpids failed: returned 0, errno 1");
+  });
+
+  test("U9: a reaper that could not list processes reports orphans=unknown with the cause", () => {
+    writePhase(layout, { phase: "exited", pid: process.pid, reaped: false });
+    writeFileSync(layout.reap, JSON.stringify({ orphans: [], error: "proc_listallpids failed: returned 0, errno 1" }));
+    recordReap(layout);
+    expect(readPhase(layout)).toMatchObject({ reaped: false, reapError: "proc_listallpids failed: returned 0, errno 1" });
+    expect(renderStatus(readStatus(layout.runDir))).toContain(" orphans=unknown");
   });
 
   test("U2: what outlived the reap is recorded in phase.json and shown as orphans=N, the state otherwise unchanged", () => {
