@@ -60,9 +60,9 @@ describe("WorkerPrompt", () => {
     }
   });
 
-  test("S1: the first prompt says to update every doc, comment, text and other runtime that describes the changed behaviour", () => {
+  test("S1: the first prompt says, when the commits change behaviour, to update every doc, comment, text and other runtime that describes the changed behaviour", () => {
     expect(buildPrompt({ worktree, ticket })).toContain(
-      "Before you end with DONE, find every doc, comment and user-facing text that describes the behaviour you changed, and any other runtime that implements it; update each, or say in the final message why it still holds.",
+      "If your commits change behaviour, then before you end with DONE find every doc, comment and user-facing text that describes it, and any other runtime that implements it; update each, or say in the final message why it still holds. If your turn commits nothing, skip this.",
     );
   });
 

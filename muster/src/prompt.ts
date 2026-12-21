@@ -31,7 +31,7 @@ export function buildPrompt(input: { worktree: string; ticket: string }): string
     "",
     "Keep your steps in a task list: one short entry per checkable step, created with TodoWrite, or with TaskCreate and TaskUpdate when TodoWrite is not offered. Mark each entry completed as soon as its step is done.",
     "",
-    "Before you end with DONE, find every doc, comment and user-facing text that describes the behaviour you changed, and any other runtime that implements it; update each, or say in the final message why it still holds.",
+    "If your commits change behaviour, then before you end with DONE find every doc, comment and user-facing text that describes it, and any other runtime that implements it; update each, or say in the final message why it still holds. If your turn commits nothing, skip this.",
     FINAL_MESSAGE,
     "If a tool is reported as deferred or not loaded, load it with ToolSearch first, then call it with all its required parameters. A schema or input-validation error is not a refusal: fix the input and retry it once.",
     "If a network host, web fetch, or web search is refused (a permission denial, not a validation error), do not work around it with another tool, mirror, or host. If you cannot proceed, end the turn with BLOCKED, naming the host.",
