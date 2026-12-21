@@ -34,8 +34,9 @@ const AGENT_HIDDEN: Partial<Record<Agent, string[]>> = {
 // agents share, which agy's hooks run from.
 const SHARED_READS = [".gitconfig", ".config/git/config", ".config/git/ignore", ".bun", ".local/share/fnm", ".agents"];
 // Outside the home, the trees a worker's tools run from beyond the base's system paths: Homebrew's packages and the
-// command line tools git and python resolve to.
-const SYSTEM_READS = ["/opt/homebrew", "/usr/local", "/Library/Developer/CommandLineTools", "/private/var/select"];
+// command line tools git and python resolve to, and the OpenSSL configuration directory node reads at startup (it
+// exits with "OpenSSL configuration error" when the read is refused).
+const SYSTEM_READS = ["/opt/homebrew", "/usr/local", "/Library/Developer/CommandLineTools", "/private/var/select", "/System/Library/OpenSSL"];
 // Places a search-path entry may not open: they hold other sessions' scratch files and other volumes.
 const NEVER_READ = ["/Volumes", "/private/tmp"];
 // Git files that would point the clone's config, hooks or objects elsewhere, beside .git/config itself.
