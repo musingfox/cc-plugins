@@ -23,7 +23,7 @@ Do not run the check again on the amended ticket.
 
 ## Dispatch
 
-Dispatch blocks until the worker's first turn ends, so start it with `Bash(run_in_background: true)`. The client exits with the turn, and nothing waits for a follow-up. Before the branch is fetched back, muster ends every process the turn started: background jobs, `nohup`s, and servers that daemonized with `setsid` or a double fork included, whether the turn ended normally, was stopped, timed out on a question or failed. Your own processes and other runs' are left alone. `--model` takes one of these values; pick by the shape of the ticket, and go one step up when in doubt:
+Dispatch blocks until the worker's first turn ends, so start it with `Bash(run_in_background: true)`. The client exits with the turn, and nothing waits for a follow-up. Before the branch is fetched back, muster ends every process the turn started: background jobs, `nohup`s, and servers that daemonized with `setsid` or a double fork included, whether the turn ended normally, was stopped, timed out on a question or failed. Your own processes and other runs' are left alone. The exception is a macOS that lacks the private calls muster tracks them with: there the turn runs unreaped and shows `orphans=unknown`. `--model` takes one of these values; pick by the shape of the ticket, and go one step up when in doubt:
 
 | `--model` | `--effort` | Model | Fits a ticket that |
 |---|---|---|---|
