@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunDir, readPhase, runPaths, writeAtomic, writePhase, type RunPaths } from "../src/layout";
 import { lib, REAPER, reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
-import { readStatus, renderStatus } from "../src/status";
+import { pidAlive, readStatus, renderStatus } from "../src/status";
+import { cleanVerb } from "../src/verbs/clean";
+import { followupVerb } from "../src/verbs/followup";
+import { watchVerb } from "../src/verbs/watch";
 
 let home: string;
 let layout: RunPaths;
@@ -103,4 +106,49 @@ describe("Reap", () => {
       expect(Array.isArray(JSON.parse(readFileSync(layout.reap, "utf8")).orphans)).toBe(true);
     });
   }
+});
+
+// A client that died mid-turn leaves its reaper ending the agent and what the turn started; until the reaper is
+// gone the turn is still running, though the client's pid is dead.
+describe("ReaperStillRunning", () => {
+  let reaper: ReturnType<typeof Bun.spawn>;
+  const env = () => ({ MUSTER_HOME: home, HOME: home });
+
+  beforeEach(() => {
+    reaper = Bun.spawn(["sleep", "600"], { stdio: ["ignore", "ignore", "ignore"] });
+    writePhase(layout, { phase: "running", pid: 999999, reaped: false, reaper: reaper.pid });
+  });
+
+  afterEach(() => {
+    reaper.kill("SIGKILL");
+  });
+
+  test("S1: clean refuses while the dead client's reaper runs, as for a turn in progress", () => {
+    const r = cleanVerb("a1", env());
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr).toContain("a turn is still running");
+  });
+
+  test("S2: followup refuses while the dead client's reaper runs, as for a running client", async () => {
+    writeAtomic(layout.meta, JSON.stringify({ repoRoot: home, worktree: layout.worktree, branch: "muster/a1", model: "haiku" }));
+    const r = await followupVerb("a1", "next", env());
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr).toContain("a client is still running");
+  });
+
+  test("S3: watch waits on a dead client until its reaper is gone, then exits", async () => {
+    const lines: string[] = [];
+    let done = false;
+    const watching = watchVerb("a1", env(), { intervalMs: 20, write: (l) => lines.push(l) }).then((r) => {
+      done = true;
+      return r;
+    });
+    await Bun.sleep(300);
+    expect(done).toBe(false);
+    expect(lines.at(-1)).toContain("state=dead");
+    reaper.kill("SIGKILL");
+    await reaper.exited;
+    expect(pidAlive(reaper.pid)).toBe(false);
+    expect((await watching).exitCode).toBe(0);
+  });
 });

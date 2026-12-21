@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Env, type RunPaths, readPhase, runPaths, writeAtomic, writePhase } from "../layout";
-import { settleAbandonedTurn } from "../reap";
+import { reaperStillRunning, settleAbandonedTurn } from "../reap";
 import { readClientSpec, resumeWorker, type WorkerOptions } from "../session";
 import { pidAlive } from "../status";
 import { type VerbResult, withStatusLine } from "./status";
@@ -41,7 +41,8 @@ function claimClient(p: RunPaths): string | undefined {
   try {
     writeFileSync(fd, String(process.pid));
     const phase = readPhase(p);
-    if (phase?.phase !== "exited" && typeof phase?.pid === "number" && pidAlive(phase.pid)) {
+    // A client that died leaves its reaper ending the turn; the next turn waits for it.
+    if ((phase?.phase !== "exited" && typeof phase?.pid === "number" && pidAlive(phase.pid)) || reaperStillRunning(phase)) {
       return `run ${p.name}: a client is still running; wait for its turn to end`;
     }
     if (typeof phase?.sessionId !== "string") return `run ${p.name}: no session to resume`;

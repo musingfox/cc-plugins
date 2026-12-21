@@ -158,6 +158,12 @@ export function recordReap(layout: RunPaths): void {
   });
 }
 
+// A turn whose client died is still ending while its reaper runs: the reaper ends the agent and then what the
+// turn started, which can take some kill graces. Until then the turn's processes may still change the clone.
+export function reaperStillRunning(phase: Record<string, unknown> | undefined): boolean {
+  return phase?.phase !== "exited" && typeof phase?.reaper === "number" && pidAlive(phase.reaper);
+}
+
 // A client that died mid-turn (muster crashed or was killed) never recorded its turn's reap. Its reaper saw it go,
 // ended the agent and reaped on its own; the next verb on the run records what it found, or that it found nothing
 // because it was killed too.

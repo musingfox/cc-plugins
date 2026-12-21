@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { type Env, readPhase, runPaths, type RunPaths } from "../layout";
-import { settleAbandonedTurn } from "../reap";
+import { reaperStillRunning, settleAbandonedTurn } from "../reap";
 import { appendLog, identityOf, projectOf, readMeta, str } from "../run-log";
 import { pidAlive, readStatus } from "../status";
 import { git } from "../worktree";
@@ -34,7 +34,7 @@ export function cleanVerb(name: string, env: Env, repo?: string): VerbResult {
   const phase = readPhase(p);
   const exited = phase?.phase === "exited";
   const dead = phase !== undefined && typeof phase.pid === "number" && !pidAlive(phase.pid);
-  if (!exited && !dead) {
+  if ((!exited && !dead) || reaperStillRunning(phase)) {
     return refuse(`run ${name}: a turn is still running; wait for the turn to end, or stop it, before clean`);
   }
   // phase.json, which names what outlived the turn's reap, goes with the run directory; clean says it first.

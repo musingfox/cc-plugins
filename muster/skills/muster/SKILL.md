@@ -60,7 +60,7 @@ With Claude Code 2.1.304 or later, a band above the prompt lists the in-flight r
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts watch NAME
 ```
 
-It exits on `question`, `idle`, `done`, `blocked`, `malformed`, or `dead`. To read the state once, run:
+It exits on `question`, `idle`, `done`, `blocked`, `malformed`, or `dead`; on `dead` only once the turn's processes have been ended (see Collect). To read the state once, run:
 
 ```
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts status NAME
@@ -90,7 +90,7 @@ Once the turn has ended (`done`, `blocked`, `malformed`, `idle`, or `dead`), you
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts followup NAME "NEXT INSTRUCTION"
 ```
 
-Use `followup NAME --file PATH` for longer text. `followup` removes the previous `REPORT.md` before the turn starts; the new turn writes the next one. While a client for NAME is still running (a turn in progress, or another `followup` starting), `followup` refuses with `a client is still running` and exits 1 without starting anything; wait for the turn to end and send it again. It also refuses a run whose session was never opened (`no session to resume`), such as one whose handshake failed.
+Use `followup NAME --file PATH` for longer text. `followup` removes the previous `REPORT.md` before the turn starts; the new turn writes the next one. While a client for NAME is still running (a turn in progress, another `followup` starting, or a dead client's turn still being ended, see Collect), `followup` refuses with `a client is still running` and exits 1 without starting anything; wait for the turn to end and send it again. It also refuses a run whose session was never opened (`no session to resume`), such as one whose handshake failed.
 
 `state=idle` means the turn ended without a final message, so there is no report; its status line ends with `exit-reason=turn-ended`. Send a follow-up, or review `git log <baseSha>..muster/NAME` and go to Cleanup.
 
@@ -109,7 +109,7 @@ The status line of a `done` run carries `head=<sha>`, the commit the branch poin
 
 If the state is `blocked` or `malformed`, read `REPORT.md` the same way before deciding what to do.
 
-If the state is `dead`, the `muster run` process is gone without finishing the run, or `phase.json` is missing, is not a JSON object, or holds a `phase` value muster does not recognise (all three show `reason=phase-unreadable`). Read `REPORT.md` if it exists. A turn whose `muster run` or `followup` process died still had its processes ended: the agent runs under a process of its own that outlives muster, ends the agent and what the turn started, and the next `status`, `watch`, `stop`, `followup` or `clean` records what it found (`orphans=` under Wait). The branch holds at most what the last turn's end fetched back; later commits exist only in `<RUNDIR>/worktree`. Before Cleanup, fetch them into the repository with the same fetch muster runs, where `/abs/path/to/repo` is the `--repo` path (`repoRoot` in `<RUNDIR>/meta.json`):
+If the state is `dead`, the `muster run` process is gone without finishing the run, or `phase.json` is missing, is not a JSON object, or holds a `phase` value muster does not recognise (all three show `reason=phase-unreadable`). Read `REPORT.md` if it exists. A turn whose `muster run` or `followup` process died still has its processes ended: the agent runs under a process of its own that outlives muster and then ends the agent and what the turn started, which can take some seconds after `dead` first shows. Until it has, the turn counts as still running: `watch` keeps waiting, and `followup` and `clean` refuse as they do for a turn in progress. The next `status`, `watch`, `stop`, `followup` or `clean` after it records what it found (`orphans=` under Wait). The branch holds at most what the last turn's end fetched back; later commits exist only in `<RUNDIR>/worktree`. Before Cleanup, fetch them into the repository with the same fetch muster runs, where `/abs/path/to/repo` is the `--repo` path (`repoRoot` in `<RUNDIR>/meta.json`):
 
 ```
 git -C /abs/path/to/repo -c fetch.fsckObjects=true fetch -q --no-tags --no-recurse-submodules "<RUNDIR>/worktree" +refs/heads/muster/NAME:refs/heads/muster/NAME
@@ -137,13 +137,13 @@ bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts stop NAME
 
 ## Cleanup
 
-As soon as the run's turn has ended, a `done` run included, remove its run directory with `clean`; this deletes the worktree, the event log and the report. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review. Below it, `clean` names each process the last turn left that is still running (`still running from the last turn: <pid> <command>`), or says the turn's processes were not reaped. `log.jsonl`, muster's lasting log of runs in its base directory beside `runs/`, stays.
+As soon as the run's turn has ended, a `done` run included (for a `dead` run, once `clean` stops refusing it as a turn in progress), remove its run directory with `clean`; this deletes the worktree, the event log and the report. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review. Below it, `clean` names each process the last turn left that is still running (`still running from the last turn: <pid> <command>`), or says the turn's processes were not reaped. `log.jsonl`, muster's lasting log of runs in its base directory beside `runs/`, stays.
 
 ```
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts clean NAME
 ```
 
-`clean` removes the run directory only when the worker is not running (`phase.json` says `exited`, or the recorded pid is gone, which `status` shows as `dead`) and the repository already holds everything in the clone: the commit `muster/NAME` points at in `<RUNDIR>/worktree` must be the commit, or an ancestor of the commit, that `muster/NAME` points at in the repository. `fetched` and `fetchError` in `phase.json` play no part. Otherwise it refuses, removes nothing and exits non-zero: no run directory for NAME, a turn still in progress (wait for it to end, or stop it), `meta.json` unreadable, or the branch not fetched back. For the last, fetch the branch by hand with the command in Collect, then run `clean` again.
+`clean` removes the run directory only when the worker is not running (`phase.json` says `exited`, or the recorded pid is gone, which `status` shows as `dead`, and the turn's processes have been ended, see Collect) and the repository already holds everything in the clone: the commit `muster/NAME` points at in `<RUNDIR>/worktree` must be the commit, or an ancestor of the commit, that `muster/NAME` points at in the repository. `fetched` and `fetchError` in `phase.json` play no part. Otherwise it refuses, removes nothing and exits non-zero: no run directory for NAME, a turn still in progress (wait for it to end, or stop it), `meta.json` unreadable, or the branch not fetched back. For the last, fetch the branch by hand with the command in Collect, then run `clean` again.
 
 After removing the run directory, `clean` settles branch `muster/NAME` against the branch checked out in the repository, with `git cherry HEAD muster/NAME`. When every commit's patch is already there, as after a rebase or cherry-pick of the head sha, it deletes `muster/NAME` and prints `deleted branch muster/NAME (was <sha>): every commit is in <branch>`. Otherwise it keeps the branch, so `git log <baseSha>..<head sha>` still works, and prints `kept branch muster/NAME: N commit(s) not in <branch>:` with one line per commit. A squash merge leaves the branch kept, because the squashed patch matches none of the commits; a branch checked out in any worktree of the repository is kept too. So when you mean to land the work, land the head sha before `clean`. If you cleaned first and landed later, run `clean` again with the `--repo` path; with the run directory gone it settles only the branch:
 

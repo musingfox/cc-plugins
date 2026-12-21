@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { type Env, runPaths } from "../layout";
-import { settleAbandonedTurn } from "../reap";
+import { type Env, readPhase, runPaths } from "../layout";
+import { reaperStillRunning, settleAbandonedTurn } from "../reap";
 import { readStatus, renderStatus, type RunState } from "../status";
 import type { VerbResult } from "./status";
 
@@ -42,7 +42,9 @@ export async function watchVerb(name: string, env: Env, opts: WatchOptions): Pro
       opts.write(line);
       last = line;
     }
-    if (TERMINAL.has(status.state)) return { exitCode: 0, stdout: "", stderr: "" };
+    // A dead client whose reaper still ends the turn is not done yet: watch waits for the reaper too.
+    const ending = status.state === "dead" && reaperStillRunning(readPhase(p));
+    if (TERMINAL.has(status.state) && !ending) return { exitCode: 0, stdout: "", stderr: "" };
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }
