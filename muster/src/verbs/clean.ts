@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { type Env, readPhase, runPaths, type RunPaths } from "../layout";
+import { settleAbandonedTurn } from "../reap";
 import { appendLog, identityOf, projectOf, readMeta, str } from "../run-log";
 import { pidAlive, readStatus } from "../status";
 import { git } from "../worktree";
@@ -36,6 +37,9 @@ export function cleanVerb(name: string, env: Env, repo?: string): VerbResult {
   if (!exited && !dead) {
     return refuse(`run ${name}: a turn is still running; wait for the turn to end, or stop it, before clean`);
   }
+  // phase.json, which names what outlived the turn's reap, goes with the run directory; clean says it first.
+  settleAbandonedTurn(p);
+  const left = leftovers(readPhase(p));
   const meta = readCleanMeta(p.meta);
   if (!meta) return refuse(`run ${name} has an unreadable meta.json, so the repository is unknown; nothing removed`);
 
@@ -56,10 +60,17 @@ export function cleanVerb(name: string, env: Env, repo?: string): VerbResult {
   const raw = readMeta(p);
   const known = { ...identityOf(raw, phase), state: readStatus(p.runDir).state, base: str(raw.baseSha) };
   rmSync(p.runDir, { recursive: true, force: true });
-  const removed = `removed ${p.runDir} base=${meta.baseSha} head=${head ?? "unknown"}\n`;
+  const removed = `removed ${p.runDir} base=${meta.baseSha} head=${head ?? "unknown"}\n${left}`;
   const settled = settleBranch(meta.repoRoot, name);
   logClean(p, meta.repoRoot, known, settled);
   return { exitCode: 0, stdout: settled ? `${removed}${settled.fate}\n` : removed, stderr: "" };
+}
+
+// What the last turn's reap could not end and is still alive, or why it could not look, as lines for the output.
+function leftovers(phase: Record<string, unknown> | undefined): string {
+  if (typeof phase?.reapError === "string") return `the last turn's processes were not reaped: ${phase.reapError}\n`;
+  const orphans = Array.isArray(phase?.orphans) ? (phase.orphans as { pid: number; command: string }[]) : [];
+  return orphans.filter((o) => pidAlive(o.pid)).map((o) => `still running from the last turn: ${o.pid} ${o.command}\n`).join("");
 }
 
 // A run cleaned before its work landed leaves its branch behind; --repo names the repository, since meta.json went with the run directory.

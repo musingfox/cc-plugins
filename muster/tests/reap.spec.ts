@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunDir, readPhase, runPaths, writeAtomic, writePhase, type RunPaths } from "../src/layout";
-import { reapResponsibleTo, recordReap, responsibleFor } from "../src/reap";
+import { reapResponsibleTo, recordReap, responsibleFor, settleAbandonedTurn } from "../src/reap";
 import { readStatus, renderStatus } from "../src/status";
 
 let home: string;
@@ -51,5 +51,25 @@ describe("Reap", () => {
     recordReap(layout);
     expect(readPhase(layout)).toMatchObject({ reaped: false, reapError: "the reaper ended without reporting" });
     expect(renderStatus(readStatus(layout.runDir))).toContain(" orphans=unknown");
+  });
+
+  test("U5: a verb leaves the reap of a turn whose client still runs to that client", () => {
+    writePhase(layout, { phase: "running", pid: process.pid, reaped: false, reaper: process.pid });
+    writeFileSync(layout.reap, JSON.stringify({ orphans: [{ pid: 4242, command: "x" }] }));
+    settleAbandonedTurn(layout);
+    expect(readPhase(layout)?.reaped).toBe(false);
+  });
+
+  test("U6: a verb leaves a run dispatched before the reaper alone", () => {
+    writePhase(layout, { phase: "running", pid: 999999 });
+    settleAbandonedTurn(layout);
+    expect(readPhase(layout)).toEqual({ phase: "running", pid: 999999 });
+  });
+
+  test("U7: a client that died before it started the reaper started nothing to reap", () => {
+    writePhase(layout, { phase: "starting", pid: 999999, reaped: false });
+    settleAbandonedTurn(layout);
+    expect(readPhase(layout)?.reaped).toBe(true);
+    expect(renderStatus(readStatus(layout.runDir))).not.toContain("orphans=");
   });
 });

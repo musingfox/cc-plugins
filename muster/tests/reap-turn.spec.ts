@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { readPhase, runPaths, writePhase, type RunPaths } from "../src/layout";
 import { runWorker, type DispatchRequest } from "../src/session";
 import { pidAlive, readStatus } from "../src/status";
+import { cleanVerb } from "../src/verbs/clean";
+import { statusVerb } from "../src/verbs/status";
 import { git } from "./support/repo";
 
 const FAKE = join(import.meta.dir, "support", "fake-agent.ts");
@@ -157,5 +159,49 @@ describe("ReapTurn", () => {
     expect(await survivors()).toEqual([]);
     expect(pidAlive(other)).toBe(true);
     expect(pidAlive(plain)).toBe(true);
+  });
+});
+
+// A client that died mid-turn (muster crashed or was killed) leaves its reaper, which ends the turn on its own;
+// the next verb on the run records what it found.
+describe("ReapAfterCrash", () => {
+  const DRIVER = join(import.meta.dir, "support", "run-worker.ts");
+
+  async function crashMidTurn(): Promise<RunPaths> {
+    const layout = runPaths("a1", env());
+    const sc = scenario({ spawn: children(), promptDelayMs: 30000 });
+    const client = Bun.spawn([process.execPath, DRIVER, JSON.stringify({ request: request(), name: "a1", env: agentEnv(sc) })], {
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    started.push(client.pid);
+    expect(await waitFor(() => pidFiles().length === 3, 10000)).toBe(true);
+    client.kill("SIGKILL");
+    await client.exited;
+    return layout;
+  }
+
+  test("C1: a client killed mid-turn leaves none of the turn's children alive, and status records the reap", async () => {
+    const bystander = startSleep();
+    const layout = await crashMidTurn();
+    expect(await waitFor(() => existsSync(layout.reap), 10000)).toBe(true);
+    expect(await survivors()).toEqual([]);
+    expect(pidAlive(bystander)).toBe(true);
+    expect(statusVerb("a1", env()).stdout).not.toContain("orphans=");
+    expect(readPhase(layout)).toMatchObject({ reaped: true });
+    expect(readStatus(layout.runDir).state).toBe("dead");
+  });
+
+  test("C2: a client killed with its reaper shows orphans=unknown, and clean says why", async () => {
+    const layout = await crashMidTurn();
+    const reaper = Number(readPhase(layout)?.reaper);
+    process.kill(reaper, "SIGKILL");
+    expect(await waitFor(() => !pidAlive(reaper))).toBe(true);
+    expect(statusVerb("a1", env()).stdout).toContain("orphans=unknown");
+    expect(readPhase(layout)?.reapError).toContain(`lsof +D ${layout.worktree}`);
+    // The client died before its fetch-back; the clone's head is the base, which the branch then holds.
+    git(repo, ["branch", "muster/a1"]);
+    const cleaned = cleanVerb("a1", env());
+    expect(cleaned.exitCode).toBe(0);
+    expect(cleaned.stdout).toContain("the last turn's processes were not reaped");
   });
 });

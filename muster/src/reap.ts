@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { writePhase, type RunPaths } from "./layout";
+import { readPhase, writePhase, type RunPaths } from "./layout";
+import { pidAlive } from "./status";
 
 // What every turn's agent runs under: see reaper.ts.
 export const REAPER = join(import.meta.dir, "reaper.ts");
@@ -150,4 +151,25 @@ export function recordReap(layout: RunPaths): void {
     orphans: result && result.orphans.length > 0 ? result.orphans : undefined,
     reapError: error,
   });
+}
+
+// A client that died mid-turn (muster crashed or was killed) never recorded its turn's reap. Its reaper saw it go,
+// ended the agent and reaped on its own; the next verb on the run records what it found, or that it found nothing
+// because it was killed too.
+export function settleAbandonedTurn(layout: RunPaths): void {
+  const phase = readPhase(layout);
+  if (phase?.reaped !== false || phase.reapError !== undefined) return;
+  if (phase.phase !== "exited" && typeof phase.pid === "number" && pidAlive(phase.pid)) return;
+  if (existsSync(layout.reap)) {
+    recordReap(layout);
+    return;
+  }
+  // A client that died before it started the reaper started nothing.
+  if (typeof phase.reaper !== "number") {
+    writePhase(layout, { reaped: true });
+    return;
+  }
+  if (pidAlive(phase.reaper)) return;
+  // Without its reaper, what the turn started cannot be told from the person's own processes.
+  writePhase(layout, { reapError: `the reaper was killed before it reported; look for leftovers with lsof +D ${layout.worktree}` });
 }

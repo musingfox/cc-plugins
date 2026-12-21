@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { type Env, runPaths } from "../layout";
+import { settleAbandonedTurn } from "../reap";
 import { readStatus, renderStatus, type RunState } from "../status";
 import type { VerbResult } from "./status";
 
@@ -34,6 +35,7 @@ export async function watchVerb(name: string, env: Env, opts: WatchOptions): Pro
   }
   let last: string | undefined;
   for (;;) {
+    settleAbandonedTurn(p);
     const status = readStatus(p.runDir);
     const line = renderStatus(status);
     if (line !== last) {
