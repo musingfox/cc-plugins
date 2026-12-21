@@ -47,7 +47,8 @@ function commandOf(rawInput: Record<string, unknown> | undefined): unknown {
 
 function policyDecision(toolCall: ToolCallRequest, ctx: PathContext, fenced?: boolean): Decision {
   const { worktreeReal } = ctx;
-  if (PATH_KINDS.has(toolCall.kind)) return decidePath(toolCall, ctx);
+  // An unfenced run's Bash already reaches every path, so a file request there asks nothing; only an explicit false counts.
+  if (PATH_KINDS.has(toolCall.kind)) return fenced === false ? { allow: true } : decidePath(toolCall, ctx);
   if (toolCall.kind === "execute") return decideBash(commandOf(toolCall.rawInput), { worktreeReal, fenced });
   return { allow: false, reason: `kind ${toolCall.kind} needs an answer` };
 }
