@@ -125,6 +125,8 @@ export function seatbeltProfile(opts: {
     `(deny file-write* ${literals(pinned)} (subpath ${quote(join(git, "hooks"))}))`,
     // git outside the fence follows a symlink in .git, such as one standing in for a ref or the object store.
     `(deny file-write-create (require-all (subpath ${quote(git)}) (vnode-type SYMLINK)))`,
+    // The base also opens /dev/tty, the person's own terminal when muster runs from one.
+    '(deny file-read* file-write* file-ioctl (literal "/dev/tty"))',
     // The base opens every terminal device; only a pty the worker opened itself carries the extension.
     '(deny file-read* file-write* file-ioctl (regex #"^/dev/ttys[0-9]+$"))',
     '(allow file-read* file-write* file-ioctl (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
