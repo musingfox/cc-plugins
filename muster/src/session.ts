@@ -131,7 +131,7 @@ export async function runWorker(request: DispatchRequest, layout: RunPaths, opts
         agent: request.agent ?? "claude",
         allowedHosts,
         repoRoot: request.repoRoot,
-        // The band and pane of this session show the run; Claude Code sets the variable in the coordinator's Bash.
+        // The band of this session shows the run; Claude Code sets the variable in the coordinator's Bash.
         ...(env.CLAUDE_CODE_SESSION_ID ? { coordinatorSession: env.CLAUDE_CODE_SESSION_ID } : {}),
         worktree: wt.worktree,
         branch: wt.branch,

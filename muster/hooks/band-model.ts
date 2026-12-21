@@ -68,7 +68,7 @@ export function figuresOf(phase: unknown): Figures {
   }
 }
 
-// One mark per state, shared by the band and the pane. Every character here is in the allowlist that tests/glyphs.test.ts holds.
+// One mark per state. Every character here is in the allowlist that tests/glyphs.spec.ts holds.
 export const GLYPH: Record<RunState, string> = { starting: '…', running: '●', question: '?', idle: '○', done: '√', blocked: '×', malformed: '◊', exited: '■' }
 
 // Five cells of plan progress, filled by the share done, then the count.

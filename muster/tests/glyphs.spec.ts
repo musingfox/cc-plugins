@@ -9,7 +9,7 @@ import { join } from "node:path";
 // alignment. `›` was measured present in all 16 and joined the list after the first draft left it out.
 const ALLOWED = new Set([..."…●?○√×◊■▼►→↑↓¶≡»ø·—─│├└█░›"]);
 
-// Every hooks file that draws a mark for the pane or the band; a new file for marks goes here.
+// Every hooks file that draws a mark for the band; a new file for marks goes here.
 const DRAWN_BY = ["register.ts", "band-model.ts"];
 
 // Whole-line, trailing ` // ` and block comments are dropped; a `//` inside a string or regex has no space before it.
@@ -17,7 +17,7 @@ const codeOf = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "").r
 
 const strays = (text: string): string[] => [...new Set([...codeOf(text)].filter((char) => char.charCodeAt(0) > 127 && !ALLOWED.has(char)))];
 
-test("the pane and the band draw only marks from the measured list", () => {
+test("the band draws only marks from the measured list", () => {
   for (const name of DRAWN_BY) {
     expect([name, strays(readFileSync(join(import.meta.dir, "..", "hooks", name), "utf8"))]).toEqual([name, []]);
   }
