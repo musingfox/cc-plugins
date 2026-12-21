@@ -16,7 +16,7 @@ beforeEach(() => {
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 // A home laid out like the real one: muster's base under ~/.cache, a run inside it, the agent's home beside.
-function layout(agent: "omp" | "agy") {
+function layout(agent: "omp" | "agy", extraReadable: string[] = []) {
   const base = join(home, ".cache", "muster");
   const run = join(base, "runs", "a1");
   for (const d of [join(run, "worktree", ".git", "hooks"), join(run, "cache"), join(run, "launch"), join(home, ".omp", "agent"), join(home, ".gemini", "antigravity-cli"), join(home, ".ssh"), join(home, ".cache", "fish-init"), join(home, ".config", "git"), join(home, ".config", "gh"), join(home, ".config", "tool"), join(home, "bin"), join(home, "elsewhere")]) {
@@ -31,7 +31,7 @@ function layout(agent: "omp" | "agy") {
   const profile = join(run, "launch", "sandbox.sb");
   writeFileSync(
     profile,
-    seatbeltProfile({ agent, home, musterBase: base, worktree: join(run, "worktree"), cache: join(run, "cache"), readable: [join(home, "bin"), join(home, ".config"), home, dirname(home), "/", "/private/tmp", join(home, ".cache"), join(home, ".omp", "agent")] }),
+    seatbeltProfile({ agent, home, musterBase: base, worktree: join(run, "worktree"), cache: join(run, "cache"), readable: [join(home, "bin"), join(home, ".config"), home, dirname(home), "/", "/private/tmp", join(home, ".cache"), join(home, ".omp", "agent"), ...extraReadable] }),
   );
   return { base, run, profile };
 }
@@ -258,5 +258,18 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     refused(profile, `cd "${join(run, "worktree")}" && mv .git .g`);
     expect(existsSync(join(run, "worktree", ".git", "hooks"))).toBe(true);
     expect(sh(profile, `touch "${join(run, "worktree", ".git", "HEAD")}"`).status).toBe(0);
+  });
+
+  test.each(["omp", "agy"] as const)("T18: a %s worker runs node, which reads the system's OpenSSL configuration at startup", (agent) => {
+    const found = spawnSync("/usr/bin/which", ["node"], { encoding: "utf8" }).stdout.trim();
+    expect(found).not.toBe("");
+    const node = realpathSync(found);
+    const { profile } = layout(agent, [dirname(node)]);
+    // OPENSSL_CONF would point node at another config and skip the read under test.
+    const { OPENSSL_CONF: _, ...env } = process.env;
+    const r = spawnSync("/usr/bin/sandbox-exec", ["-f", profile, node, "-e", "require('node:crypto').randomBytes(4); console.log('NODE_OK')"], { encoding: "utf8", env });
+    expect(r.stderr).not.toContain("OpenSSL configuration error");
+    expect(r.stdout).toContain("NODE_OK");
+    expect(r.status).toBe(0);
   });
 });
