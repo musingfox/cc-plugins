@@ -26,6 +26,8 @@ export interface RunPaths {
   stderrLog: string;
   phase: string;
   report: string;
+  // What the turn's reaper found once the agent ended: see reaper.ts.
+  reap: string;
   stop: string;
   question(n: number): string;
   answer(n: number): string;
@@ -50,6 +52,7 @@ export function runPaths(name: string, env: Env): RunPaths {
     stderrLog: join(runDir, "stderr.log"),
     phase: join(runDir, "phase.json"),
     report: join(runDir, "REPORT.md"),
+    reap: join(runDir, "reap.json"),
     stop: join(runDir, "STOP"),
     question: (n) => join(runDir, `QUESTION-${n}.json`),
     answer: (n) => join(runDir, `ANSWER-${n}.json`),

@@ -27,6 +27,8 @@ export interface StatusLine {
   exitReason?: string;
   exitDetail?: string;
   session?: string;
+  // Processes the turn started that outlived muster's kill, which phase.json names; unknown when nothing could look.
+  orphans?: number | "unknown";
 }
 
 type Json = Record<string, unknown>;
@@ -127,11 +129,13 @@ export function readStatus(runDir: string): StatusLine {
   const withModels = models.length > 0 ? { ...line, models } : line;
   const withDeps = deps ? { ...withModels, deps } : withModels;
   const withSession = typeof phase?.sessionId === "string" ? { ...withDeps, session: phase.sessionId } : withDeps;
+  const orphans = typeof phase?.reapError === "string" ? "unknown" : Array.isArray(phase?.orphans) ? phase.orphans.length : 0;
+  const withOrphans = orphans !== 0 ? { ...withSession, orphans } : withSession;
   if (phase?.phase === "exited" && typeof phase.reason === "string") {
     const exitDetail = typeof phase.detail === "string" ? phase.detail : undefined;
-    return { ...withSession, exitReason: phase.reason, ...(exitDetail !== undefined ? { exitDetail } : {}) };
+    return { ...withOrphans, exitReason: phase.reason, ...(exitDetail !== undefined ? { exitDetail } : {}) };
   }
-  return withSession;
+  return withOrphans;
 }
 
 export function renderStatus(s: StatusLine): string {
@@ -146,6 +150,7 @@ export function renderStatus(s: StatusLine): string {
   if (s.reason) parts.push(`reason=${s.reason}`);
   if (s.fetchError) parts.push(`fetch-error=${s.fetchError.replace(/\s*\n\s*/g, " ")}`);
   if (s.session) parts.push(`session=${s.session}`);
+  if (s.orphans) parts.push(`orphans=${s.orphans}`);
   if (s.exitReason) {
     parts.push(`exit-reason=${s.exitReason}`);
     if (s.exitDetail !== undefined) parts.push(`exit-detail=${JSON.stringify(s.exitDetail)}`);

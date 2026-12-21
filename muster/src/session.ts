@@ -10,6 +10,7 @@ import { gateEffort, gateModel } from "./model-gate";
 import { enforceDefaultMode } from "./mode-gate";
 import { buildFollowup, buildPrompt } from "./prompt";
 import { createProgressWriter, createReplyReader } from "./progress";
+import { REAPER_GRACES, reaperArgv, recordReap } from "./reap";
 import { createRunDir, readPhase, writeAtomic, writePhase, type Phase, type RunPaths } from "./layout";
 import { copyDeps } from "./deps";
 import { writeTurnReport } from "./report";
@@ -228,8 +229,22 @@ async function runTurn(
     });
   };
 
+  // The previous turn's reap does not stand for this one.
+  rmSync(layout.reap, { force: true });
+  writePhase(layout, { reaped: false, orphans: undefined, reapError: undefined, reaper: undefined });
+  const grace = killGraceMs(env);
   const state: TerminatorState = {};
-  const term = createTerminator({ layout, state, env, exit, fetchBack: () => fetchBack(), onEnded: logTurnEnd });
+  const term = createTerminator({
+    layout,
+    state,
+    env,
+    exit,
+    fetchBack: () => fetchBack(),
+    // A launch that failed started nothing to reap.
+    reap: () => (state.channel ? recordReap(layout) : writePhase(layout, { reaped: true })),
+    exitGraceMs: REAPER_GRACES * grace,
+    onEnded: logTurnEnd,
+  });
 
   let channel: Channel;
   try {
@@ -297,13 +312,19 @@ async function runTurn(
         }),
       );
     }
+    // The reaper starts the agent, so the agent's program is looked up here, as Bun.spawn would have: on the
+    // agent's PATH, else muster's. A missing one still fails the launch.
+    const program = Bun.which(launch.argv[0], { PATH: launch.env.PATH ?? process.env.PATH ?? "", cwd: spec.worktree });
+    if (!program) throw new LaunchError(`failed to launch ${launch.argv[0]}: not found`);
+    // The reaper runs from the launch cache, which the worker cannot write; the agent from the worktree.
     channel = await openChannel({
-      argv: launch.argv,
+      argv: reaperArgv({ graceMs: grace, result: layout.reap, cwd: spec.worktree }, [program, ...launch.argv.slice(1)]),
       env: launch.env,
-      cwd: spec.worktree,
+      cwd: layout.launchCache,
       eventsPath: layout.events,
       stderrPath: layout.stderrLog,
     });
+    writePhase(layout, { reaper: channel.pid });
   } catch (e) {
     if (e instanceof LaunchError) {
       await term.terminate("agent-launch-failed", e.message);
@@ -382,9 +403,16 @@ async function runTurn(
     return;
   }
 
-  // The agent ends before the report and the fetch-back: the run reads as done only once the client is exiting.
+  // The agent and what the turn started end before the report and the fetch-back: the run reads as done only
+  // once the client is exiting, and nothing left running changes the clone after the fetch. The reaper exits
+  // only once it has ended the turn's processes.
   term.dispose();
   await channel.close();
+  try {
+    recordReap(layout);
+  } catch (e) {
+    process.stderr.write(`muster: reap record failed: ${(e as Error).message}\n`);
+  }
   try {
     writeTurnReport(layout.report, reply.take());
   } catch (e) {

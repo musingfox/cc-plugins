@@ -1,0 +1,55 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRunDir, readPhase, runPaths, writeAtomic, writePhase, type RunPaths } from "../src/layout";
+import { reapResponsibleTo, recordReap, responsibleFor } from "../src/reap";
+import { readStatus, renderStatus } from "../src/status";
+
+let home: string;
+let layout: RunPaths;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "muster-reap-"));
+  layout = runPaths("a1", { MUSTER_HOME: home, HOME: home });
+  createRunDir(layout);
+  writeAtomic(layout.meta, "{}");
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe("Reap", () => {
+  test("U1: a process that is not its own responsible process is refused as a root, so the person's processes are never reaped", () => {
+    expect(responsibleFor(process.pid)).not.toBe(process.pid);
+    expect(() => reapResponsibleTo(process.pid, 100)).toThrow("is not its own responsible process");
+  });
+
+  test("U2: what outlived the reap is recorded in phase.json and shown as orphans=N, the state otherwise unchanged", () => {
+    writePhase(layout, { phase: "exited", pid: process.pid, reason: "turn-ended", reaped: false });
+    const before = readStatus(layout.runDir);
+    writeFileSync(layout.reap, JSON.stringify({ orphans: [{ pid: 4242, command: "node server.js" }, { pid: 4243, command: "sleep 600" }] }));
+    recordReap(layout);
+    expect(readPhase(layout)).toMatchObject({ reaped: true, orphans: [{ pid: 4242, command: "node server.js" }, { pid: 4243, command: "sleep 600" }] });
+    const after = readStatus(layout.runDir);
+    expect(after).toEqual({ ...before, orphans: 2 });
+    expect(renderStatus(after)).toContain(" orphans=2");
+  });
+
+  test("U3: a reap with none left records no orphans and the status line names none", () => {
+    writePhase(layout, { phase: "exited", pid: process.pid, reaped: false });
+    writeFileSync(layout.reap, JSON.stringify({ orphans: [] }));
+    recordReap(layout);
+    expect(readPhase(layout)).toMatchObject({ reaped: true });
+    expect(readPhase(layout)?.orphans).toBeUndefined();
+    expect(renderStatus(readStatus(layout.runDir))).not.toContain("orphans=");
+  });
+
+  test("U4: a reaper that ended without reporting is recorded as unknown", () => {
+    writePhase(layout, { phase: "exited", pid: process.pid, reaped: false });
+    recordReap(layout);
+    expect(readPhase(layout)).toMatchObject({ reaped: false, reapError: "the reaper ended without reporting" });
+    expect(renderStatus(readStatus(layout.runDir))).toContain(" orphans=unknown");
+  });
+});

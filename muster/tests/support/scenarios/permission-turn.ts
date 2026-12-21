@@ -8,6 +8,7 @@
 //   echoEnv                            writes its own environment to stderr at startup
 //   promptDelayMs                      delays the prompt answer
 //   updates                            session/update notifications sent before the prompt answer
+//   spawn                              shell commands run with sh -c, each to its end, when the prompt arrives
 //   initializeDelayMs                  delays the initialize answer
 //   termination.exitOnMethod           exits with the given code on that method
 //   results["session/new"].configOptions  offered options; set_config_option echoes the value it was given
@@ -23,6 +24,7 @@ type Io = {
     echoEnv?: boolean;
     promptDelayMs?: number;
     updates?: unknown[];
+    spawn?: string[];
     initializeDelayMs?: number;
     errors?: Record<string, string>;
     termination?: { exitOnMethod?: Record<string, number> };
@@ -93,6 +95,7 @@ export function handle(msg: { id?: unknown; method?: string; params?: any; resul
   if (msg.method === "session/prompt" && msg.id !== undefined) {
     promptId = msg.id;
     turns++;
+    for (const cmd of io.scenario.spawn ?? []) Bun.spawnSync(["sh", "-c", cmd], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
     if (io.scenario.permission) {
       io.out({
         jsonrpc: "2.0",
