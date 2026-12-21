@@ -25,7 +25,7 @@ export function readReport(reportPath: string): ReportResult {
   return { kind: "malformed", firstLine };
 }
 
-// C0 controls except newline and tab, DEL, and C1 controls (ESC among them): status and the pane print the report.
+// C0 controls except newline and tab, DEL, and C1 controls (ESC among them): status prints the report.
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
 
 // Each turn replaces the report with the worker's final message, untrusted text stripped of its controls;
