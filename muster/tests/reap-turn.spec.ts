@@ -16,8 +16,9 @@ const OFFERED = ["claude-haiku-5-5"];
 let home: string;
 let repo: string;
 let pids: string;
-// Every process a test starts or reads from a pid file, killed after it whether or not muster ended it.
-const started: number[] = [];
+// Every process a test started or learnt of: it ends them in a finally, whether or not muster ended them, so a
+// test that fails, or runs on code that reaps nothing, leaves nothing running.
+const started = new Set<number>();
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "muster-reap-turn-"));
@@ -32,15 +33,42 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const pid of [...started.splice(0), ...pidFiles()]) {
+  endAll();
+  rmSync(home, { recursive: true, force: true });
+});
+
+// Kills every process the test started or whose pid a file names: the children, the fake agent, the shell that
+// waits on the setsid child, the client and the reaper.
+function endAll(): void {
+  for (const pid of [...pidFiles(PID_FILES), ...reaperPid()]) started.add(pid);
+  for (const pid of started) {
     try {
       process.kill(pid, "SIGKILL");
     } catch {
       // already gone
     }
   }
-  rmSync(home, { recursive: true, force: true });
-});
+  started.clear();
+}
+
+function reaperPid(): number[] {
+  const reaper = existsSync(home) ? readPhase(runPaths("a1", env()))?.reaper : undefined;
+  return typeof reaper === "number" ? [reaper] : [];
+}
+
+// Runs a test's body and ends what it started even when it fails or outlives the test's timeout.
+function owning(body: () => Promise<void>): () => Promise<void> {
+  return async () => {
+    try {
+      await body();
+    } finally {
+      endAll();
+    }
+  };
+}
+
+// Above every wait inside a test, so a test fails on its own check rather than by timing out mid-body.
+const TEST_MS = 30000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -51,6 +79,7 @@ async function waitFor(check: () => boolean, ms = 3000) {
 }
 
 const KINDS = ["background", "nohup", "setsid"] as const;
+const PID_FILES = [...KINDS, "agent", "wait"];
 
 // The kinds whose process is still alive once it had time to end.
 async function survivors(): Promise<string[]> {
@@ -59,8 +88,9 @@ async function survivors(): Promise<string[]> {
   return KINDS.filter((k) => pidAlive(pidOf(k)));
 }
 
-function pidFiles(): number[] {
-  return KINDS.map((k) => join(pids, `${k}.pid`))
+function pidFiles(names: readonly string[] = KINDS): number[] {
+  if (!existsSync(home)) return [];
+  return names.map((k) => join(pids, `${k}.pid`))
     .filter((f) => existsSync(f))
     .map((f) => Number(readFileSync(f, "utf8").trim()))
     .filter((n) => Number.isInteger(n) && n > 0);
@@ -68,16 +98,16 @@ function pidFiles(): number[] {
 
 // The three ways a worker's shell leaves a process behind: a plain background job, one that ignores the hangup,
 // and one that leaves the process group and session (fork, then setsid), as a daemonizing dev server does.
-// Each command waits for its pid file, so the prompt is answered only once all three run.
+// Each command waits for its pid file, so the prompt is answered only once all three run; the wait gives up after
+// 10 s. The first command names the fake agent (its shell's parent), so the test can end it too.
 function children(): string[] {
-  const wait = (f: string) => `while [ ! -s ${f} ]; do sleep 0.02; done`;
-  const bg = join(pids, "background.pid");
-  const nohup = join(pids, "nohup.pid");
-  const setsid = join(pids, "setsid.pid");
+  const file = (name: string) => join(pids, `${name}.pid`);
+  const wait = (f: string) => `i=0; while [ ! -s ${f} ] && [ $i -lt 500 ]; do sleep 0.02; i=$((i+1)); done`;
   return [
-    `sleep 600 & echo $! > ${bg}`,
-    `nohup sleep 600 >/dev/null 2>&1 & echo $! > ${nohup}`,
-    `perl -MPOSIX -e 'exit if fork; setsid() or die; open(F, ">", $ARGV[0]) or die; print F $$; close F; sleep 600' ${setsid} & ${wait(setsid)}`,
+    `echo $PPID > ${file("agent")}`,
+    `sleep 600 & echo $! > ${file("background")}`,
+    `nohup sleep 600 >/dev/null 2>&1 & echo $! > ${file("nohup")}`,
+    `echo $$ > ${file("wait")}; perl -MPOSIX -e 'exit if fork; setsid() or die; open(F, ">", $ARGV[0]) or die; print F $$; close F; sleep 600' ${file("setsid")} & ${wait(file("setsid"))}`,
   ];
 }
 
@@ -111,7 +141,7 @@ function request(): DispatchRequest {
 
 function startSleep(extraEnv: Record<string, string> = {}): number {
   const proc = Bun.spawn(["sleep", "600"], { env: { ...process.env, ...extraEnv }, stdio: ["ignore", "ignore", "ignore"] });
-  started.push(proc.pid);
+  started.add(proc.pid);
   return proc.pid;
 }
 
@@ -120,7 +150,7 @@ async function allGone(list: number[]): Promise<boolean> {
 }
 
 describe("ReapTurn", () => {
-  test("R1: a turn that ends normally leaves none of its background, nohup or setsid children alive", async () => {
+  test("R1: a turn that ends normally leaves none of its background, nohup or setsid children alive", owning(async () => {
     const layout = runPaths("a1", env());
     await runWorker(request(), layout, { env: agentEnv(scenario({ spawn: children() })), exit: () => {} });
     const left = pidFiles();
@@ -129,9 +159,9 @@ describe("ReapTurn", () => {
     expect(readStatus(layout.runDir).state).toBe("done");
     expect(readPhase(layout)).toMatchObject({ reaped: true });
     expect(readPhase(layout)?.orphans).toBeUndefined();
-  });
+  }), TEST_MS);
 
-  test("R2: a stopped turn leaves none of its background, nohup or setsid children alive", async () => {
+  test("R2: a stopped turn leaves none of its background, nohup or setsid children alive", owning(async () => {
     const layout = runPaths("a1", env());
     const run = runWorker(request(), layout, { env: agentEnv(scenario({ spawn: children(), promptDelayMs: 10000 })), exit: () => {} });
     expect(await waitFor(() => pidFiles().length === 3, 5000)).toBe(true);
@@ -139,9 +169,9 @@ describe("ReapTurn", () => {
     await run;
     expect(readPhase(layout)?.reason).toBe("stopped");
     expect(await survivors()).toEqual([]);
-  });
+  }), TEST_MS);
 
-  test("R3: the agent exiting mid-turn still ends the children it started", async () => {
+  test("R3: the agent exiting mid-turn still ends the children it started", owning(async () => {
     const layout = runPaths("a1", env());
     // The last command's shell is the agent's child: it kills the agent once the three children run.
     const sc = scenario({ spawn: [...children(), "kill -9 $PPID"], promptDelayMs: 10000 });
@@ -149,9 +179,9 @@ describe("ReapTurn", () => {
     expect(readPhase(layout)?.reason).toBe("agent-exited");
     expect(pidFiles().length).toBe(3);
     expect(await survivors()).toEqual([]);
-  });
+  }), TEST_MS);
 
-  test("R4: a process of another run and an unrelated one survive the turn's end", async () => {
+  test("R4: a process of another run and an unrelated one survive the turn's end", owning(async () => {
     const other = startSleep({ MUSTER_TURN: "other-run.0000" });
     const plain = startSleep();
     const layout = runPaths("a1", env());
@@ -159,7 +189,7 @@ describe("ReapTurn", () => {
     expect(await survivors()).toEqual([]);
     expect(pidAlive(other)).toBe(true);
     expect(pidAlive(plain)).toBe(true);
-  });
+  }), TEST_MS);
 });
 
 // A client that died mid-turn (muster crashed or was killed) leaves its reaper, which ends the turn on its own;
@@ -173,14 +203,14 @@ describe("ReapAfterCrash", () => {
     const client = Bun.spawn([process.execPath, DRIVER, JSON.stringify({ request: request(), name: "a1", env: agentEnv(sc) })], {
       stdio: ["ignore", "ignore", "ignore"],
     });
-    started.push(client.pid);
+    started.add(client.pid);
     expect(await waitFor(() => pidFiles().length === 3, 10000)).toBe(true);
     client.kill("SIGKILL");
     await client.exited;
     return layout;
   }
 
-  test("C1: a client killed mid-turn leaves none of the turn's children alive, and status records the reap", async () => {
+  test("C1: a client killed mid-turn leaves none of the turn's children alive, and status records the reap", owning(async () => {
     const bystander = startSleep();
     const layout = await crashMidTurn();
     expect(await waitFor(() => existsSync(layout.reap), 10000)).toBe(true);
@@ -189,9 +219,9 @@ describe("ReapAfterCrash", () => {
     expect(statusVerb("a1", env()).stdout).not.toContain("orphans=");
     expect(readPhase(layout)).toMatchObject({ reaped: true });
     expect(readStatus(layout.runDir).state).toBe("dead");
-  });
+  }), TEST_MS);
 
-  test("C2: a client killed with its reaper shows orphans=unknown, and clean says why", async () => {
+  test("C2: a client killed with its reaper shows orphans=unknown, and clean says why", owning(async () => {
     const layout = await crashMidTurn();
     const reaper = Number(readPhase(layout)?.reaper);
     process.kill(reaper, "SIGKILL");
@@ -203,5 +233,5 @@ describe("ReapAfterCrash", () => {
     const cleaned = cleanVerb("a1", env());
     expect(cleaned.exitCode).toBe(0);
     expect(cleaned.stdout).toContain("the last turn's processes were not reaped");
-  });
+  }), TEST_MS);
 });
