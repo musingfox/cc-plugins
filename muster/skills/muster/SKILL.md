@@ -23,7 +23,7 @@ Do not run the check again on the amended ticket.
 
 ## Dispatch
 
-Dispatch blocks until the worker's first turn ends, so start it with `Bash(run_in_background: true)`. The client exits with the turn: the worker's background processes end with it, and nothing waits for a follow-up. `--model` takes one of these values; pick by the shape of the ticket, and go one step up when in doubt:
+Dispatch blocks until the worker's first turn ends, so start it with `Bash(run_in_background: true)`. The client exits with the turn, and nothing waits for a follow-up. Before the branch is fetched back, muster ends every process the turn started: background jobs, `nohup`s, and servers that daemonized with `setsid` or a double fork included, whether the turn ended normally, was stopped, timed out on a question or failed. Your own processes and other runs' are left alone. `--model` takes one of these values; pick by the shape of the ticket, and go one step up when in doubt:
 
 | `--model` | `--effort` | Model | Fits a ticket that |
 |---|---|---|---|
@@ -70,6 +70,8 @@ The status line carries `deps=<copied>/<total>` when the run records its depende
 
 Once a run has exited, the last fields of its status line are `exit-reason=<reason>` and, when the exit had a detail, `exit-detail=` followed by the detail as a JSON-quoted string. They appear whatever `REPORT.md` says: a turn that ended normally shows `exit-reason=turn-ended`, a `done` run included. A run whose turn is still in progress carries neither.
 
+`orphans=N` on the status line means N processes the turn started outlived muster's SIGKILL; `phase.json` names each under `orphans` with its pid and command. `orphans=unknown` means nothing could look for them, because the process that tracks the turn's processes was killed too (`reapError` in `phase.json` says so); `lsof +D <RUNDIR>/worktree` lists what still uses the clone. Either way the state is what it would be without them.
+
 ## Answer
 
 When the state is `question`, decide and answer it. The only decisions are `allow` and `deny`; a decision covers that one request.
@@ -103,11 +105,11 @@ cat "<RUNDIR>/REPORT.md"
 git log <baseSha>..<head sha>
 ```
 
-The status line of a `done` run carries `head=<sha>`, the commit the branch pointed at when the run became done. Review and merge that sha, not the branch name: a command the worker left running can still rewrite `muster/NAME` afterwards. `<baseSha>` is `baseSha` in `<RUNDIR>/meta.json`, so the commits you review are the ones you merge. The status line of a `done` run also carries `deps=` as described under Wait.
+The status line of a `done` run carries `head=<sha>`, the commit the branch pointed at when the run became done. Review and merge that sha, not the branch name: a process that outlived its turn (`orphans=` under Wait) can still rewrite `muster/NAME` afterwards. `<baseSha>` is `baseSha` in `<RUNDIR>/meta.json`, so the commits you review are the ones you merge. The status line of a `done` run also carries `deps=` as described under Wait.
 
 If the state is `blocked` or `malformed`, read `REPORT.md` the same way before deciding what to do.
 
-If the state is `dead`, the `muster run` process is gone without finishing the run, or `phase.json` is missing, is not a JSON object, or holds a `phase` value muster does not recognise (all three show `reason=phase-unreadable`). Read `REPORT.md` if it exists. The branch holds at most what the last turn's end fetched back; later commits exist only in `<RUNDIR>/worktree`. Before Cleanup, fetch them into the repository with the same fetch muster runs, where `/abs/path/to/repo` is the `--repo` path (`repoRoot` in `<RUNDIR>/meta.json`):
+If the state is `dead`, the `muster run` process is gone without finishing the run, or `phase.json` is missing, is not a JSON object, or holds a `phase` value muster does not recognise (all three show `reason=phase-unreadable`). Read `REPORT.md` if it exists. A turn whose `muster run` or `followup` process died still had its processes ended: the agent runs under a process of its own that outlives muster, ends the agent and what the turn started, and the next `status`, `watch`, `stop`, `followup` or `clean` records what it found (`orphans=` under Wait). The branch holds at most what the last turn's end fetched back; later commits exist only in `<RUNDIR>/worktree`. Before Cleanup, fetch them into the repository with the same fetch muster runs, where `/abs/path/to/repo` is the `--repo` path (`repoRoot` in `<RUNDIR>/meta.json`):
 
 ```
 git -C /abs/path/to/repo -c fetch.fsckObjects=true fetch -q --no-tags --no-recurse-submodules "<RUNDIR>/worktree" +refs/heads/muster/NAME:refs/heads/muster/NAME
@@ -135,7 +137,7 @@ bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts stop NAME
 
 ## Cleanup
 
-As soon as the run's turn has ended, a `done` run included, remove its run directory with `clean`; this deletes the worktree, the event log and the report. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review. `log.jsonl`, muster's lasting log of runs in its base directory beside `runs/`, stays.
+As soon as the run's turn has ended, a `done` run included, remove its run directory with `clean`; this deletes the worktree, the event log and the report. Read the report first. `clean` prints `removed <RUNDIR> base=<baseSha> head=<head>` (`head=unknown` when the run recorded none), so keep that line for the review. Below it, `clean` names each process the last turn left that is still running (`still running from the last turn: <pid> <command>`), or says the turn's processes were not reaped. `log.jsonl`, muster's lasting log of runs in its base directory beside `runs/`, stays.
 
 ```
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts clean NAME
