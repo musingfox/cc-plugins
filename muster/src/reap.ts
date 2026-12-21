@@ -151,7 +151,7 @@ export function reapResponsibleTo(root: number, graceMs: number, libp: LibProc =
 }
 
 export function reaperArgv(opts: { graceMs: number; result: string; cwd: string }, agentArgv: string[]): string[] {
-  return [process.execPath, REAPER, "--disclaim", String(opts.graceMs), opts.result, opts.cwd, ...agentArgv];
+  return [process.execPath, REAPER, "--disclaim", String(opts.graceMs), String(process.pid), opts.result, opts.cwd, ...agentArgv];
 }
 
 function readResult(path: string): ReapResult | undefined {

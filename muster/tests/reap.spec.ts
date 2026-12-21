@@ -98,8 +98,8 @@ describe("Reap", () => {
   // reap.json starts as a hard link to another file: a write in place would go through the link and change that
   // file, while a temp file renamed over reap.json replaces only the name. So the other file shows how it was written.
   for (const [label, args] of [
-    ["once the agent has ended", (result: string) => ["--disclaim", "300", result, home, "/usr/bin/true"]],
-    ["when it fails", (result: string) => ["--held", "300", result, home]],
+    ["once the agent has ended", (result: string) => ["--disclaim", "300", String(process.pid), result, home, "/usr/bin/true"]],
+    ["when it fails", (result: string) => ["--held", "300", String(process.pid), result, home]],
   ] as const) {
     test(`U10: the reaper writes reap.json whole, by rename, ${label}`, () => {
       const other = join(home, "other.json");
@@ -111,6 +111,20 @@ describe("Reap", () => {
       expect(Array.isArray(JSON.parse(readFileSync(layout.reap, "utf8")).orphans)).toBe(true);
     });
   }
+});
+
+describe("ReaperClient", () => {
+  test("U12: a reaper whose client pid is not its parent ends an agent that never reads stdin and writes reap.json", async () => {
+    // The client pid is not the reaper's parent, as when the client died before the reaper started watching.
+    const reaper = Bun.spawn(
+      [process.execPath, REAPER, "--disclaim", "300", "999999", layout.reap, home, "/bin/sleep", "600"],
+      { cwd: home, stdio: ["pipe", "ignore", "ignore"] },
+    );
+    const exited = await Promise.race([reaper.exited, Bun.sleep(15000).then(() => "timeout" as const)]);
+    if (exited === "timeout") reaper.kill("SIGKILL");
+    expect(exited).not.toBe("timeout");
+    expect(Array.isArray(JSON.parse(readFileSync(layout.reap, "utf8")).orphans)).toBe(true);
+  }, 20000);
 });
 
 // A client that died mid-turn leaves its reaper ending the agent and what the turn started; until the reaper is

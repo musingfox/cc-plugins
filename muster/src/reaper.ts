@@ -4,15 +4,16 @@
 // alive until the agent has ended, then ends every process still responsible to it and writes what outlived that.
 // It also ends the agent when muster's client is gone, so a crashed client leaves nothing running.
 //
-// argv: --disclaim|--held GRACE_MS RESULT_PATH AGENT_CWD AGENT_ARGV...
+// argv: --disclaim|--held GRACE_MS CLIENT_PID RESULT_PATH AGENT_CWD AGENT_ARGV...
 // muster starts it outside the worktree, so a bunfig.toml or .env the worker wrote there does not configure it.
 import { openSync } from "node:fs";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { writeAtomic } from "./layout";
 import { reapResponsibleTo, responsibleFor, type ReapResult } from "./reap";
 
-const [mode, grace, result, cwd, ...agentArgv] = process.argv.slice(2);
+const [mode, grace, clientArg, result, cwd, ...agentArgv] = process.argv.slice(2);
 const graceMs = Number(grace);
+const clientPid = Number(clientArg);
 const PARENT_POLL_MS = 500;
 
 const POSIX_SPAWN_SETSIGDEF = 0x04;
@@ -88,9 +89,9 @@ function execDisclaimed(argv: string[]): never {
 }
 
 if (mode === "--disclaim") {
-  execDisclaimed([process.execPath, process.argv[1], "--held", grace, result, cwd, ...agentArgv]);
+  execDisclaimed([process.execPath, process.argv[1], "--held", grace, clientArg, result, cwd, ...agentArgv]);
 }
-if (mode !== "--held" || !(graceMs > 0) || agentArgv.length === 0) fail(`usage: reaper.ts --disclaim GRACE_MS RESULT CWD ARGV...`);
+if (mode !== "--held" || !(graceMs > 0) || !(clientPid > 0) || agentArgv.length === 0) fail(`usage: reaper.ts --disclaim GRACE_MS CLIENT_PID RESULT CWD ARGV...`);
 // Reaping by a responsible process that is not this one would end the person's processes.
 try {
   if (responsibleFor(process.pid) !== process.pid) fail("the reaper is not its own responsible process");
@@ -117,9 +118,12 @@ const endAgent = () => {
 };
 const SIGNALS: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
 for (const signal of SIGNALS) process.on(signal, endAgent);
-const parent = process.ppid;
+// The client is the reaper's parent while it lives; a reaper whose parent is anyone else was orphaned, perhaps
+// before it got here, and the first check says so.
+const clientGone = () => process.ppid !== clientPid;
+if (clientGone()) endAgent();
 const parentWatch = setInterval(() => {
-  if (process.ppid !== parent) endAgent();
+  if (clientGone()) endAgent();
 }, PARENT_POLL_MS);
 
 await agent.exited;
