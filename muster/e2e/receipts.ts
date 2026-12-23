@@ -196,7 +196,8 @@ export function checkSessionSandbox(events: Event[], where: { home: string; cach
     const flags = { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false };
     const flagsOk = Object.entries(flags).every(([k, v]) => sb?.[k] === v);
     const domainsOk = JSON.stringify(sb?.network?.allowedDomains) === JSON.stringify(DEFAULT_DOMAINS);
-    if (!flagsOk || !domainsOk) return fail("sandbox-option-mismatch", JSON.stringify(sb ?? null));
+    const networkOk = domainsOk && sb?.network?.strictAllowlist === true && sb?.network?.allowLocalBinding === true;
+    if (!flagsOk || !networkOk) return fail("sandbox-option-mismatch", JSON.stringify(sb ?? null));
     const fs = sb?.filesystem;
     if (JSON.stringify(fs?.denyRead) !== JSON.stringify(denyRead) || JSON.stringify(fs?.allowWrite) !== JSON.stringify(where.userTemp ? [where.cache, where.userTemp] : [where.cache])) {
       return fail("sandbox-filesystem-mismatch", JSON.stringify(fs ?? null));

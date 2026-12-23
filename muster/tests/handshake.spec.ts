@@ -44,7 +44,7 @@ const T1_PARAMS = {
           failIfUnavailable: true,
           autoAllowBashIfSandboxed: true,
           allowUnsandboxedCommands: false,
-          network: { allowedDomains: DEFAULT_HOSTS, strictAllowlist: true },
+          network: { allowedDomains: DEFAULT_HOSTS, strictAllowlist: true, allowLocalBinding: true },
           filesystem: { denyRead: CREDENTIAL_STORES, allowWrite: ["/tmp/muster-cache", ...USER_TEMP_WRITES] },
         },
       },
