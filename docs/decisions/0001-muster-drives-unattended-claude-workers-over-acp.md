@@ -12,6 +12,8 @@ The coordinator session needed to dispatch worker agent sessions that run unatte
 
 The threat model is that the worker may act against the user, not only make mistakes: it reads repo files, packages and fetched pages, and any of them can carry injected instructions. The fence is therefore built from what Claude Code's OS sandbox and git already provide. A container is the next step only if these prove insufficient.
 
+Since 2026-12-21 the owner has narrowed that threat model to accidents: the fence stops damage a worker causes by mistake, not a worker that acts against the user on purpose. Since 2026-12-24 one principle decides each rule: the fence blocks what cannot be undone outside the worker's clone, such as writes elsewhere, use of the user's credentials and the user's Docker daemon, and gives way where a rule only gets in the way of development. The reason is that `--unfenced` is all or nothing: a rule that breaks ordinary test suites pushes the run there and loses every other protection. The cost is that the fence is no defence against injected instructions, so a repository the user does not trust belongs in a VM or container. The rules below written for the injected worker stay until each is reviewed against this principle.
+
 This ADR records the decision as delivered in commit ecb9d8b (muster v1 plus the injected-worker fence, 2026-10-19), with the revisions made to it up to 2026-11-20 folded in.
 
 ## Decision Drivers
@@ -19,7 +21,7 @@ This ADR records the decision as delivered in commit ecb9d8b (muster v1 plus the
 * Workers must run without a human at the keyboard, so every request outside policy has to be answerable by the coordinator through files.
 * The coordinator must be able to tell what a worker did from a durable record, never from a transcript.
 * A Claude worker should run on the user's existing Claude Code login with no API key.
-* A prompt-injected worker must not be able to move the user's refs, read credentials, or reach the user's cloud account.
+* A worker must not be able to move the user's refs, read credentials, or reach the user's cloud account.
 
 ## Considered Options
 
