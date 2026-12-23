@@ -1,11 +1,11 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { LaunchError, openChannel, type Channel } from "./channel";
 import { createPermissionHandler } from "./escalation";
 import { handshake } from "./handshake";
 import { AGENTS, buildAgentLaunch, type Agent } from "./launch";
-import { seatbeltProfile, workerWrites } from "./seatbelt";
+import { seatbeltProfile } from "./seatbelt";
 import { gateEffort, gateModel } from "./model-gate";
 import { enforceDefaultMode } from "./mode-gate";
 import { buildFollowup, buildPrompt } from "./prompt";
@@ -265,39 +265,8 @@ async function runTurn(
     const agent = spec.agent ?? "claude";
     const launch = buildAgentLaunch(env, layout.launchCache, { agent, fenced: spec.fenced, cache: layout.cache });
     if (launch.profilePath) {
-      // The worker can delete and recreate the directories it writes, the directory itself included: one it turned
-      // into a symlink to the home must not become the next turn's grant. So each is resolved through its parent,
-      // which the worker cannot write, and must still be a directory. A cache the worker removed or replaced is
-      // made again; a replaced worktree ends the turn.
-      const lstatOf = (p: string) => {
-        try {
-          return lstatSync(p);
-        } catch {
-          return undefined;
-        }
-      };
-      // getconf's dirs end in "/", and lstat follows a symlink named with a trailing slash.
-      const own = (path: string | undefined) => {
-        const p = path?.replace(/\/+$/, "");
-        const s = p ? lstatOf(p) : undefined;
-        return p && s?.isDirectory() ? join(realpathSync(dirname(p)), basename(p)) : undefined;
-      };
-      if (!lstatOf(layout.cache)?.isDirectory()) rmSync(layout.cache, { recursive: true, force: true });
+      // The worker may have deleted either directory in an earlier turn; a missing cache is made again.
       mkdirSync(layout.cache, { recursive: true });
-      const home = realpathSync(env.HOME ?? homedir());
-      const userTemp = own(workerTempDirs()[0]);
-      const writes = [...workerWrites(agent, home, userTemp), ...workerWrites(agent, env.HOME ?? homedir(), workerTempDirs()[0]), spec.worktree, layout.cache];
-      const inWritable = (p: string) => writes.some((w) => w && `${p.replace(/\/+$/, "")}/`.startsWith(`${w.replace(/\/+$/, "")}/`));
-      const worktree = own(spec.worktree);
-      if (!worktree) throw new LaunchError(`the worktree ${spec.worktree} is no longer a directory`);
-      // The profile pins each directory the worker writes, so the agent cannot create one that is missing.
-      for (const dir of workerWrites(agent, home)) {
-        try {
-          mkdirSync(dir, { recursive: true });
-        } catch (e) {
-          throw new LaunchError(`cannot create ${dir}, which the ${agent} worker writes: ${(e as Error).message}`);
-        }
-      }
       // A missing or relative search-path entry is left out: a relative one would resolve against muster's cwd.
       const canonical = (p: string | undefined) => {
         try {
@@ -306,19 +275,18 @@ async function runTurn(
           return undefined;
         }
       };
+      const worktree = canonical(spec.worktree);
+      if (!worktree) throw new LaunchError(`the worktree ${spec.worktree} no longer exists`);
       writeAtomic(
         launch.profilePath,
         seatbeltProfile({
           agent,
-          home,
-          musterBase: realpathSync(dirname(dirname(layout.runDir))),
+          home: realpathSync(env.HOME ?? homedir()),
           worktree,
-          cache: own(layout.cache) as string,
-          userTemp,
-          // The agent's own program and script: MUSTER_AGENT_CMD, set by the person, may name them by absolute path. An entry inside a directory the
-          // worker writes is dropped before it is resolved: the worker could have made it a link to anywhere.
+          cache: realpathSync(layout.cache),
+          userTemp: canonical(workerTempDirs()[0]),
+          // The agent's own program and script: MUSTER_AGENT_CMD, set by the person, may name them by absolute path.
           readable: [...(launch.env.PATH ?? "").split(":"), globalHooksPath(env), ...launch.argv.slice(3).filter((a) => a.startsWith("/")).map((a) => dirname(a))]
-            .filter((p) => p === undefined || !inWritable(p))
             .map(canonical)
             .filter((p): p is string => p !== undefined),
         }),

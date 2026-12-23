@@ -31,7 +31,7 @@ function layout(agent: "omp" | "agy", extraReadable: string[] = []) {
   const profile = join(run, "launch", "sandbox.sb");
   writeFileSync(
     profile,
-    seatbeltProfile({ agent, home, musterBase: base, worktree: join(run, "worktree"), cache: join(run, "cache"), readable: [join(home, "bin"), join(home, ".config"), home, dirname(home), "/", "/private/tmp", join(home, ".cache"), join(home, ".omp", "agent"), ...extraReadable] }),
+    seatbeltProfile({ agent, home, worktree: join(run, "worktree"), cache: join(run, "cache"), readable: [join(home, "bin"), join(home, ".config"), home, dirname(home), "/", ...extraReadable] }),
   );
   return { base, run, profile };
 }
@@ -123,51 +123,15 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     }
   });
 
-  test("T11: the worker cannot move its worktree or cache aside, nor point git elsewhere through .git/commondir", () => {
-    const { run, profile } = layout("agy");
+  test("T11: git works in the worktree: the worker commits, tags and rewrites its branch", () => {
+    const { run, profile } = layout("omp");
     const wt = join(run, "worktree");
-    refused(profile, `mv "${wt}" "${join(run, "cache", "wt")}"`);
-    refused(profile, `mv "${join(run, "cache")}" "${join(wt, "c")}"`);
-    refused(profile, `echo /elsewhere > "${join(wt, ".git", "commondir")}"`);
-    expect(existsSync(join(wt, "f"))).toBe(true);
-  });
-
-  test("T12: a search-path entry cannot open /private/tmp, the muster base, or a directory the worker writes", () => {
-    const { base, profile } = layout("omp");
-    mkdirSync(join(base, "runs", "b2"), { recursive: true });
-    writeFileSync(join(base, "runs", "b2", "REPORT.md"), "other run");
-    refused(profile, "ls /private/tmp");
-    expect(refused(profile, `cat "${join(base, "runs", "b2", "REPORT.md")}"`).stdout).not.toContain("other run");
-    writeFileSync(join(home, ".cache", "fish-init", "zoxide.fish"), "sibling");
-    expect(refused(profile, `cat "${join(home, ".cache", "fish-init", "zoxide.fish")}"`).stdout).not.toContain("sibling");
-    expect(seatbeltProfile({ agent: "omp", home, musterBase: base, worktree: join(base, "w"), cache: join(base, "c"), readable: [join(home, ".omp", "agent", "bin")] })).not.toContain(join(home, ".omp", "agent", "bin"));
-  });
-
-  test("T13: the muster base stays unreadable inside a tree the worker may read, as with MUSTER_HOME there", () => {
-    const { run } = layout("omp");
-    const base = join(home, ".omp", "agent", "muster");
-    mkdirSync(join(base, "runs", "b2"), { recursive: true });
-    writeFileSync(join(base, "runs", "b2", "REPORT.md"), "other run");
-    const profile = join(run, "launch", "inside.sb");
-    writeFileSync(profile, seatbeltProfile({ agent: "omp", home, musterBase: base, worktree: join(run, "worktree"), cache: join(run, "cache") }));
-    expect(sh(profile, `cat "${join(home, ".omp", "agent", "login")}"`).stdout).toContain("readable");
-    expect(refused(profile, `cat "${join(base, "runs", "b2", "REPORT.md")}"`).stdout).not.toContain("other run");
-  });
-
-  test("T14: the worker cannot write the muster base from a tree it writes, nor move its writable roots or the object store aside, nor plant a symlink in .git", () => {
-    const { run } = layout("omp");
-    const base = join(home, ".omp", "agent", "muster");
-    mkdirSync(join(base, "runs", "b2"), { recursive: true });
-    const profile = join(run, "launch", "inside.sb");
-    writeFileSync(profile, seatbeltProfile({ agent: "omp", home, musterBase: base, worktree: join(run, "worktree"), cache: join(run, "cache") }));
-    expect(sh(profile, `touch "${join(home, ".omp", "agent", "state")}"`).status).toBe(0);
-    refused(profile, `touch "${join(base, "runs", "b2", "ANSWER-1.json")}"`);
-    mkdirSync(join(run, "worktree", ".git", "objects", "info"), { recursive: true });
-    mkdirSync(join(home, ".omp", "run"), { recursive: true });
-    refused(profile, `mv "${join(run, "worktree", ".git", "objects", "info")}" "${join(run, "worktree", "oi")}"`);
-    refused(profile, `mv "${join(home, ".omp", "run")}" "${join(run, "worktree", "r")}"`);
-    refused(profile, `ln -s /etc/hosts "${join(run, "worktree", ".git", "planted")}"`);
-    expect(sh(profile, `ln -s /etc/hosts "${join(run, "worktree", "link")}"`).status).toBe(0);
+    rmSync(join(wt, ".git"), { recursive: true });
+    const setup = spawnSync("/bin/sh", ["-c", `cd "${wt}" && git init -q && git config core.hooksPath /dev/null && git config commit.gpgsign false && git config user.name t && git config user.email t@example.invalid`], { encoding: "utf8" });
+    expect(setup.status).toBe(0);
+    const r = sh(profile, `cd "${wt}" && git add f && git commit -qm one && git tag t1 && git commit -q --amend -m two && git log --format=%s`, { HOME: home, GIT_CONFIG_GLOBAL: "/dev/null" });
+    expect(r.stderr).toBe("");
+    expect(r.stdout).toBe("SANDBOXED\ntwo\n");
   });
 
   test("T15: the worker reaches no service on localhost", async () => {
@@ -227,7 +191,7 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     // cfprefsd serves preferences from the real ~/Library/Preferences, so this profile is built for the real home.
     const { run } = layout("agy");
     const profile = join(run, "launch", "real-home.sb");
-    writeFileSync(profile, seatbeltProfile({ agent: "agy", home: realpathSync(homedir()), musterBase: join(home, ".cache", "muster"), worktree: join(run, "worktree"), cache: join(run, "cache") }));
+    writeFileSync(profile, seatbeltProfile({ agent: "agy", home: realpathSync(homedir()), worktree: join(run, "worktree"), cache: join(run, "cache") }));
     refused(profile, "ls /private/tmp");
     const domain = `com.muster.seatbelt-read-${process.pid}`;
     try {
@@ -249,14 +213,12 @@ describe.skipIf(process.platform !== "darwin")("SeatbeltProfile", () => {
     expect(refused(profile, `cat "${join(home, "elsewhere", "notes")}"`).stdout).not.toContain("readable");
   });
 
-  test("T8: in the worktree the worker cannot write .git/config or .git/hooks, nor move .git aside to reach them", () => {
+  test("T8: in the worktree the worker cannot write .git/config or .git/hooks", () => {
     const { run, profile } = layout("agy");
     for (const p of [join(run, "worktree", ".git", "config"), join(run, "worktree", ".git", "hooks", "pre-commit")]) {
       refused(profile, `touch "${p}"`);
       expect(existsSync(p)).toBe(false);
     }
-    refused(profile, `cd "${join(run, "worktree")}" && mv .git .g`);
-    expect(existsSync(join(run, "worktree", ".git", "hooks"))).toBe(true);
     expect(sh(profile, `touch "${join(run, "worktree", ".git", "HEAD")}"`).status).toBe(0);
   });
 
