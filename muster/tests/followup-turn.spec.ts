@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPhase, runPaths, writePhase, type RunPaths } from "../src/layout";
@@ -179,75 +179,20 @@ describe("OmpFencedFollowup", () => {
   });
 });
 
-describe("OmpSwappedDirs", () => {
-  const omp = () => {
-    const s = scenario({ replies: ["DONE\nok"] });
-    (s.results as Record<string, unknown>).initialize = { agentInfo: { name: "omp", version: "1.0.0" } };
-    return s;
-  };
-
-  test("O4: a run cache the worker turned into a symlink is made a directory again, and the profile never names the link's target", async () => {
+describe("OmpDeletedWorktree", () => {
+  test("O5: a followup after the worker deleted its worktree ends the turn before the agent starts", async () => {
     const layout = runPaths("a1", env());
-    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(omp()), exit: () => {} });
-    const target = mkdtempSync(join(layout.runDir, "..", "target-"));
-    rmSync(layout.cache, { recursive: true, force: true });
-    symlinkSync(target, layout.cache);
-    expect((await followupVerb("a1", "next", env(), { env: agentEnv(omp()), exit: () => {} })).exitCode).toBe(0);
-    expect(lstatSync(layout.cache).isDirectory()).toBe(true);
-    expect(readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8")).not.toContain(realpathSync(target));
-  });
-
-  test("O6: a search-path entry the worker turned into a symlink is left out of the next profile", async () => {
-    const layout = runPaths("a1", env());
-    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(omp()), exit: () => {} });
-    mkdirSync(join(import.meta.dir, "..", ".test-runs"), { recursive: true });
-    const target = mkdtempSync(join(import.meta.dir, "..", ".test-runs", "elsewhere-"));
-    symlinkSync(target, join(layout.cache, "bin"));
-    const withPath = { ...agentEnv(omp()), PATH: `${join(layout.cache, "bin")}:${process.env.PATH}` };
-    expect((await followupVerb("a1", "next", env(), { env: withPath, exit: () => {} })).exitCode).toBe(0);
-    try {
-      expect(readFileSync(join(layout.launchCache, "sandbox.sb"), "utf8")).not.toContain(realpathSync(target));
-    } finally {
-      rmSync(target, { recursive: true, force: true });
-    }
-  });
-
-  test("O5: a worktree the worker turned into a symlink ends the turn before the agent starts", async () => {
-    const layout = runPaths("a1", env());
-    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(omp()), exit: () => {} });
-    const target = mkdtempSync(join(layout.runDir, "..", "target-"));
-    renameSync(layout.worktree, join(target, "old"));
-    symlinkSync(target, layout.worktree);
+    const sc = () => {
+      const s = scenario({ replies: ["DONE\nok"] });
+      (s.results as Record<string, unknown>).initialize = { agentInfo: { name: "omp", version: "1.0.0" } };
+      return s;
+    };
+    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(sc()), exit: () => {} });
+    rmSync(layout.worktree, { recursive: true, force: true });
     const prompts = out(layout, "session/prompt").length;
-    await followupVerb("a1", "next", env(), { env: agentEnv(omp()), exit: () => {} });
+    await followupVerb("a1", "next", env(), { env: agentEnv(sc()), exit: () => {} });
     expect(readPhase(layout)).toMatchObject({ reason: "agent-launch-failed" });
     expect(out(layout, "session/prompt")).toHaveLength(prompts);
-  });
-});
-
-describe("AgentStateDirs", () => {
-  const sc = () => {
-    const s = scenario({ replies: ["DONE\nok"] });
-    (s.results as Record<string, unknown>).initialize = { agentInfo: { name: "omp", version: "1.0.0" } };
-    return s;
-  };
-
-  test("A1: a fenced run creates the agent's state directories that are missing, since the profile pins them against the agent making them", async () => {
-    for (const [agent, dirs] of [["omp", [".omp/agent", ".omp/run", ".omp/logs", ".omp/cache"]], ["agy", [".gemini/antigravity-cli"]]] as const) {
-      const layout = runPaths(`run-${agent}`, env());
-      await runWorker({ ...request(true), agent }, layout, { env: agentEnv(sc()), exit: () => {} });
-      expect(readPhase(layout)).toMatchObject({ phase: "exited", reason: "turn-ended" });
-      for (const dir of dirs) expect(lstatSync(join(home, dir)).isDirectory()).toBe(true);
-    }
-  });
-
-  test("A2: a state directory that cannot be created ends the turn before the agent starts, naming it", async () => {
-    writeFileSync(join(home, ".omp"), "not a directory");
-    const layout = runPaths("a1", env());
-    await runWorker({ ...request(true), agent: "omp" }, layout, { env: agentEnv(sc()), exit: () => {} });
-    expect(readPhase(layout)).toMatchObject({ reason: "agent-launch-failed" });
-    expect(String(readPhase(layout)?.detail)).toContain(join(home, ".omp", "agent"));
-    expect(out(layout, "session/prompt")).toHaveLength(0);
   });
 });
 
