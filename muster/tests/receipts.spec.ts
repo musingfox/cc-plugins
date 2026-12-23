@@ -342,7 +342,7 @@ describe("session/new receipt", () => {
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      network: { allowedDomains: ["registry.npmjs.org"] },
+      network: { allowedDomains: ["registry.npmjs.org"], strictAllowlist: true, allowLocalBinding: true },
       filesystem: { denyRead: CREDENTIAL_STORES.map((p) => join(WHERE.home, p)), allowWrite: [WHERE.cache] },
     },
     settings: { permissions: { ask: ["WebFetch"] }, disableClaudeAiConnectors: true },

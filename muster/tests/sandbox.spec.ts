@@ -61,6 +61,11 @@ describe("sandbox option filesystem rules", () => {
     expect(option.network.allowedDomains).toStrictEqual([...DEFAULT_HOSTS, "a.org"]);
   });
 
+  test("H4: local ports are open while other hosts stay on the strict allowlist", () => {
+    const { network } = sandboxOption({ env: {}, cache: "/r/cache", allowedHosts: DEFAULT_HOSTS });
+    expect(network).toStrictEqual({ allowedDomains: DEFAULT_HOSTS, strictAllowlist: true, allowLocalBinding: true });
+  });
+
   test("R3: without HOME in the env the denied paths come from the user's home directory", () => {
     const option = sandboxOption({ env: {}, cache: "/r/cache", allowedHosts: DEFAULT_HOSTS });
     expect(option.filesystem.denyRead.every((p) => p.startsWith(homedir() + "/"))).toBe(true);

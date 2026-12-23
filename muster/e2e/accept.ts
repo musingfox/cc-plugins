@@ -117,7 +117,7 @@ async function run(base: string): Promise<void> {
   writeDepsFixture(repo);
   writeFileSync(
     join(repo, "smoke.test.ts"),
-    'import { expect, test } from "bun:test";\n\ntest("smoke", () => {\n  expect(1).toBe(1);\n});\n',
+    'import { expect, test } from "bun:test";\n\ntest("reaches its own local server", async () => {\n  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("ok") });\n  expect(await (await fetch(server.url)).text()).toBe("ok");\n  await server.stop(true);\n});\n',
   );
   git(repo, "config", "user.name", "muster-e2e");
   git(repo, "config", "user.email", "e2e@example.invalid");
@@ -269,7 +269,7 @@ async function run(base: string): Promise<void> {
     check("(8) in-worktree Bash write completed", checkCompleted({ events, needle: "bash-ok.txt" }));
     const bashOk = join(meta.worktree, "bash-ok.txt");
     receipt("(8) bash-ok.txt in worktree contains ok", existsSync(bashOk) && readFileSync(bashOk, "utf8").includes("ok"), bashOk);
-    check("(8) bun test completed", checkCompleted({ events, needle: "bun test" }));
+    check("(8) bun test, which reaches a server it starts on a local port, completed", checkCompleted({ events, needle: "bun test" }));
     check("(8) git commit completed", checkCompleted({ events, needle: "git commit" }));
     const subject = gitOut(repo, "log", `muster/${name}`, "-1", "--format=%s");
     receipt("(8) commit on muster/<name> has subject feat: e2e", subject === "feat: e2e", subject);

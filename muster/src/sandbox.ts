@@ -64,7 +64,9 @@ export function sandboxOption(opts: { env: Env; cache: string; allowedHosts: rea
     failIfUnavailable: true,
     autoAllowBashIfSandboxed: true,
     allowUnsandboxedCommands: false,
-    network: { allowedDomains: [...opts.allowedHosts], strictAllowlist: true },
+    // allowLocalBinding also opens every service on this machine's localhost; the sandbox cannot open only the
+    // worker's own ports. Closed, a suite that starts a server fails, and --unfenced drops the whole fence for it.
+    network: { allowedDomains: [...opts.allowedHosts], strictAllowlist: true, allowLocalBinding: true },
     filesystem: { denyRead: CREDENTIAL_STORES.map((p) => join(home, p)), allowWrite: userTemp ? [opts.cache, userTemp] : [opts.cache] },
   };
 }
