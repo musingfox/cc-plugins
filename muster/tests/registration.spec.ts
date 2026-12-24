@@ -68,23 +68,26 @@ test('T5: README structure tree lists muster/ between mermaid-inline/ and obsidi
   expect(treeHasMusterBetween(fixture)).toBe(false)
 })
 
-test('T6: muster README section states the QUESTION/ANSWER block, the sandbox and the allowlist', () => {
+test('T6: muster README section states the QUESTION/ANSWER block; SKILL.md states the sandbox and the allowlist', () => {
   const section = musterSection(readFileSync(join(ROOT, 'README.md'), 'utf8'))
+  const skill = readFileSync(join(MUSTER, 'skills', 'muster', 'SKILL.md'), 'utf8')
   expect(section).toContain('QUESTION')
   expect(section).toContain('ANSWER')
   expect(section).toContain('blocks')
   expect(/does not block/i.test(section)).toBe(false)
-  expect(section).toContain('sandbox')
-  expect(section).toContain('MUSTER_ALLOW_HOSTS')
+  expect(skill).toContain('sandbox')
+  expect(skill).toContain('MUSTER_ALLOW_HOSTS')
 })
 
-test('R1: muster README states the Bash write scope and unconfined reads, and the tree line names its skill first', () => {
+test('R1: SKILL.md states the Bash write scope and unconfined reads, the README points to it, and the tree line names its skill first', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
   const section = musterSection(readme)
-  expect(section).toContain('Bash writes are confined to the worktree and the system temp directories')
-  expect(section).toContain('reads are not confined')
-  expect(section).toContain('~/.aws')
-  expect(section).toContain('~/Library/Keychains')
+  const skill = readFileSync(join(MUSTER, 'skills', 'muster', 'SKILL.md'), 'utf8')
+  expect(section).toContain('Confinement in `muster/skills/muster/SKILL.md`')
+  expect(skill).toContain('Writes are confined to the worker\'s worktree')
+  expect(skill).toContain('Reads are not confined')
+  expect(skill).toContain('~/.aws')
+  expect(skill).toContain('~/Library/Keychains')
   const line = structureBlock(readme).split('\n').find((l) => l.startsWith('├── muster/'))
   expect(line).toMatch(/^├── muster\/\s+skills: muster · /)
 })
