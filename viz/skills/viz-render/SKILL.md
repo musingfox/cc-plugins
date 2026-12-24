@@ -102,6 +102,11 @@ Over SSH (`SSH_CLIENT` or `SSH_CONNECTION` set) the server binds `0.0.0.0`, the
 `URL:` line carries the Tailscale IP, and no browser opens. Report that URL to
 the user instead of the path.
 
+The server answers only when the URL's host is an IP address, `localhost`, or a
+`*.ts.net` name (so `tailscale serve` works), and refuses requests another site
+makes from the browser. Any other hostname, such as a `/etc/hosts` alias or a
+MagicDNS short name, gets 403: use the IP or the `*.ts.net` name instead.
+
 ## Recipes (interactive HTML artifacts)
 
 If the markdown file starts with frontmatter `viz: <recipe>`, the render

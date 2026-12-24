@@ -4,11 +4,16 @@
 Serves /tmp/viz/ for browsers and exposes /api/save so recipe HTML pages
 can write the canonical markdown source back to disk. Markdown stays the
 single source of truth; HTML is the editing surface.
+
+Every request must carry a Host that cannot be DNS-rebound (IP literal,
+localhost, *.ts.net) and must not come from another site; no CORS headers.
 """
+import ipaddress
 import json
 import os
 import sys  # noqa: F401  (kept for forward compat)
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
 
 ROOT = "/tmp/viz"
 PORT = int(os.environ.get("VIZ_PORT", "18090"))
@@ -30,6 +35,41 @@ def _validate_md_path(path):
     return None
 
 
+def _host_name(host):
+    """Hostname part of a Host header, without port or IPv6 brackets."""
+    host = host.strip().lower()
+    if host.startswith("["):
+        return host[1:host.find("]")] if "]" in host else ""
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def _allowed_host(host):
+    # DNS rebinding needs a name the attacker controls; an IP literal,
+    # localhost and a tailnet *.ts.net name cannot be rebound.
+    name = _host_name(host or "")
+    if name == "localhost" or name.endswith(".ts.net"):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
+def _same_origin(headers):
+    # Browsers send Sec-Fetch-Site over https (tailscale serve), unaffected by a
+    # proxy rewriting Host; over plain http to an IP they may omit it, so fall
+    # back to comparing Origin with Host. Neither header (curl) is allowed.
+    site = headers.get("Sec-Fetch-Site")
+    if site is not None:
+        return site.strip().lower() in ("same-origin", "none")
+    origin = headers.get("Origin")
+    if origin is None:
+        return True
+    netloc = urlparse(origin.strip()).netloc.lower()
+    return bool(netloc) and netloc == (headers.get("Host") or "").strip().lower()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT, **kwargs)
@@ -37,7 +77,23 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
+    def _refused(self):
+        if not _allowed_host(self.headers.get("Host")):
+            self._json(403, {"error": "host_not_allowed"})
+            return True
+        if not _same_origin(self.headers):
+            self._json(403, {"error": "cross_origin"})
+            return True
+        return False
+
+    def do_HEAD(self):
+        if self._refused():
+            return
+        super().do_HEAD()
+
     def do_GET(self):
+        if self._refused():
+            return
         if self.path == "/api/health":
             self._json(200, {"ok": True, "service": "viz"})
             return
@@ -75,6 +131,8 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_POST(self):
+        if self._refused():
+            return
         if self.path != "/api/save":
             self._json(404, {"error": "not_found"})
             return
@@ -133,9 +191,6 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
         self.wfile.write(body)
 
