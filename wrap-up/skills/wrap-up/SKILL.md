@@ -62,11 +62,11 @@ description: Close out the current task by reading the conversation, listing onl
 
 選項只能有 2 到 4 個：建議分數標 (Recommended) 放第一個，再放上下相鄰的分數，其餘分數由使用者選 Other 填。使用者在 Other 或 notes 寫了理由，就把原文放在最前面，後面接建議理由中沒有被它否定的部分。一次呼叫最多 4 個問題，加上評分超過 4 個就分兩次呼叫。
 
-使用者回答後立刻寫入，不等後面的操作。session id 是 scratchpad 路徑 `/private/tmp/claude-501/<project-slug>/<session-id>/scratchpad` 的中段；取不到時用 `ls -t ~/.claude/projects/<project-slug>/*.jsonl | head -1` 的檔名（不含副檔名）。
+使用者回答後立刻寫入，不等後面的操作。session id 不用自己找也不用傳：`rate.mjs` 預設讀環境變數 `CLAUDE_CODE_SESSION_ID`，不是 UUID 格式就拒絕寫入並以非零結束。
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/skills/wrap-up/scripts/rate.mjs" \
-  --session <session-id> --score <1-5> --suggested <建議分數> --reason "<理由>" --project "$(pwd)"
+  --score <1-5> --suggested <建議分數> --reason "<理由>" --project "$(pwd)"
 ```
 
 `--suggested` 是你在問題裡標 (Recommended) 的分數，使用者選哪個都照填。它是模型對自己的評估，`/dream` 拿它和使用者分數比對，找出模型覺得沒問題、使用者卻不滿意的 session。
