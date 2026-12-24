@@ -16,6 +16,10 @@ The hooks below live in `.githooks/`. Setup once per clone:
 git config core.hooksPath .githooks
 ```
 
+## Running Tests
+
+`bash tests/run.sh` runs every test in the repo (each plugin's bun, `claude plugin test` and shell tests, plus the root `tests/*.test.sh`) one after another and prints a PASS / FAIL / SKIP row per plugin and class; `bash tests/run.sh <plugin|root> …` runs only those. Evals, `muster/e2e` and `*.e2e.ts` need a login or a browser and are listed as SKIP.
+
 ## Commit Messages
 
 `.githooks/commit-msg` enforces Conventional Commits on the subject:
