@@ -315,6 +315,94 @@ else
   bad "refused push leaves bare main on the pre-push SHA"
 fi
 
+# A worker's clone has the local source repo as origin. Commits the source has not
+# pushed to its own upstream must not count as pushed from the clone's side.
+# new_clone_of_source <hooks-dir> [git clone flags]
+# new_fixture gives FIX_WORK (the source, with FIX_BARE as its upstream); this adds
+# FIX_CLONE, a clone of the source with the same hooks. A plain local clone hardlinks
+# the source's whole object store; --no-local copies only what its branches reach.
+new_clone_of_source() {
+  local hooks="$1"
+  shift
+  FIX_CLONE="$(dirname "$FIX_WORK")/clone"
+  git clone -q "$@" "$FIX_WORK" "$FIX_CLONE" >/dev/null 2>&1 || die "clone of the source failed"
+  git -C "$FIX_CLONE" config user.email "dev@example.com"
+  git -C "$FIX_CLONE" config user.name "Dev"
+  git -C "$FIX_CLONE" config core.hooksPath "$hooks"
+}
+
+# commit_content <repo> <message>: append to p/a.txt and commit, echoing hook output.
+commit_content() {
+  printf 'x\n' >> "$1/p/a.txt"
+  git -C "$1" add -A
+  git -C "$1" commit -m "$2" 2>&1 || die "content commit in $1 failed"
+}
+
+head_version() {
+  git -C "$1" show HEAD:p/.claude-plugin/plugin.json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p'
+}
+
+# (1) The source holds a bump it has not pushed: the clone must not bump again.
+new_fixture "$HOOKSDIR"
+commit_content "$FIX_WORK" "feat(p): source change" >/dev/null
+[ "$(head_version "$FIX_WORK")" = "1.0.1" ] || die "source did not bump to 1.0.1"
+new_clone_of_source "$HOOKSDIR"
+clone_out="$(commit_content "$FIX_CLONE" "feat(p): clone change")"
+if [ "$(head_version "$FIX_CLONE")" = "1.0.1" ] && ! printf '%s\n' "$clone_out" | grep -q 'Auto-bumped'; then
+  ok "clone of a source with an unpushed bump keeps 1.0.1 without Auto-bumped"
+else
+  bad "clone of a source with an unpushed bump keeps 1.0.1 without Auto-bumped"
+fi
+
+new_fixture "$HOOKSDIR"
+commit_content "$FIX_WORK" "feat(p): source change" >/dev/null
+new_clone_of_source "$HOOKSDIR" --no-local
+clone_out="$(commit_content "$FIX_CLONE" "feat(p): clone change")"
+if [ "$(head_version "$FIX_CLONE")" = "1.0.1" ] && ! printf '%s\n' "$clone_out" | grep -q 'Auto-bumped'; then
+  ok "--no-local clone of a source with an unpushed bump keeps 1.0.1 without Auto-bumped"
+else
+  bad "--no-local clone of a source with an unpushed bump keeps 1.0.1 without Auto-bumped"
+fi
+
+# (2) The source's bump is already on its upstream: the clone bumps once, as usual.
+new_fixture "$HOOKSDIR"
+commit_content "$FIX_WORK" "feat(p): source change" >/dev/null
+git -C "$FIX_WORK" push origin main >/dev/null 2>&1 || die "source push failed"
+new_clone_of_source "$HOOKSDIR"
+clone_out="$(commit_content "$FIX_CLONE" "feat(p): clone change")"
+if [ "$(head_version "$FIX_CLONE")" = "1.0.2" ] && printf '%s\n' "$clone_out" | grep -q 'Auto-bumped p version: 1.0.1 -> 1.0.2'; then
+  ok "clone of a source with a pushed bump bumps once, 1.0.1 -> 1.0.2"
+else
+  bad "clone of a source with a pushed bump bumps once, 1.0.1 -> 1.0.2"
+fi
+
+# (3) The source's upstream is ahead of the source (fetched, not merged). The clone
+# is based on the source's main, so the last pushed state it can build on is that
+# main: one bump from it, and the objects it has not seen are borrowed, not fetched.
+new_fixture "$HOOKSDIR"
+other="$TMP/other.$$.$RANDOM"
+git clone -q "$FIX_BARE" "$other" >/dev/null 2>&1 || die "second clone of upstream failed"
+git -C "$other" config user.email "dev@example.com"
+git -C "$other" config user.name "Dev"
+git -C "$other" config core.hooksPath "$HOOKSDIR"
+commit_content "$other" "feat(p): upstream change" >/dev/null
+git -C "$other" push origin main >/dev/null 2>&1 || die "upstream push failed"
+git -C "$FIX_WORK" fetch -q origin >/dev/null 2>&1 || die "source fetch failed"
+ahead_tip="$(git -C "$FIX_WORK" rev-parse refs/remotes/origin/main)"
+[ "$ahead_tip" != "$(git -C "$FIX_WORK" rev-parse main)" ] || die "source upstream is not ahead"
+new_clone_of_source "$HOOKSDIR" --no-local
+clone_out="$(commit_content "$FIX_CLONE" "feat(p): clone change")"
+if [ "$(head_version "$FIX_CLONE")" = "1.0.1" ] && printf '%s\n' "$clone_out" | grep -q 'Auto-bumped p version: 1.0.0 -> 1.0.1'; then
+  ok "clone of a source behind its upstream bumps once, 1.0.0 -> 1.0.1"
+else
+  bad "clone of a source behind its upstream bumps once, 1.0.0 -> 1.0.1"
+fi
+if git -C "$FIX_CLONE" cat-file -e "$ahead_tip" 2>/dev/null; then
+  bad "clone does not fetch the source's upstream objects"
+else
+  ok "clone does not fetch the source's upstream objects"
+fi
+
 # The same scenarios go red when the hooks do nothing.
 noop="$TMP/noop-hooks"
 mkdir -p "$noop"
