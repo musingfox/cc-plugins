@@ -63,6 +63,7 @@ Use **one call** per known-name read — never chain `search → read`. The pm-s
 - **Create task** → `create` at `pm/{project}/tasks/{kebab}.md` with `template=task`, then set properties `title` / `project` / `priority` / `due` / `tags`.
 - **Create doc** → `create` at `pm/{project}/docs/{kebab}.md` with `template=doc`, then set `title` / `project`.
 - **Fill the body** → put what the user gave into the template's matching section (`## Description`, `## Acceptance Criteria`, `## Overview`, `## Details`), since `append` lands at the end of the file. `read` the note, then `create` the same path with the edited text and `overwrite`.
+  Before writing, pipe only the text you are adding or rewriting through `bash "${CLAUDE_PLUGIN_ROOT}/scripts/temp-refs.sh"`; if it prints a `/tmp`, `/var/folders` or `/scratchpad/` path, copy the facts you need from that file into the note instead of pointing at it. Ignore such paths already in the note, and never block an edit or delete the user's old references over them.
 - **List tasks** → `search` with `query="[type:task] [project:{project}] [status:<s>]" format=json`.
 - **To tickets** → split a spec, task, or conversation into tickets with blocking edges; follow [references/to-tickets.md](references/to-tickets.md).
 - **Archive** → set `status=done` and `completed`, then `move` to `pm/{project}/tasks/archive`. Run the dependent check first (see Relations).

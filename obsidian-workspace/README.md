@@ -56,6 +56,12 @@ The obw Claude Mod registers three tools that Claude can call to change a task c
 
 `card` is the card's file name without `.md`, such as `a` for `pm/<project>/tasks/a.md`; the project comes from `.obsidian.yaml`. An empty name, a name with `/`, or one with a control character is rejected with `isError` set, and nothing is written. Every result is one JSON line in the tool's text: `{"ok":true,"path":"pm/<project>/tasks/a.md"}` on success, `{"ok":false,"reason":"..."}` otherwise; the platform accepts only text or content blocks as a tool result, so the object is never returned bare.
 
+## Temp-path check
+
+`scripts/temp-refs.sh` reads Markdown on stdin and prints `<line>:<path>` for each path under `/tmp`, `/private/tmp`, `/var/folders`, or any absolute path containing `/scratchpad/` (code blocks included); it exits 1 if it found any. The pm skill runs it on the text it adds or rewrites, so a note copies the facts it needs instead of pointing at a file that will vanish.
+
+Known limit: two write paths skip the skill and so skip this check: `hooks/writeback.sh` (the session's last reply, written to `pm/<project>/runs/<card>.md`) and the `pm_note` tool. Temp paths can still enter the vault through them.
+
 ## Prerequisites
 
 - Official `obsidian` plugin (from the `obsidian-skills` marketplace) — declared as a plugin dependency, so it auto-installs with this plugin as long as that marketplace is added (`claude plugin marketplace add`)
