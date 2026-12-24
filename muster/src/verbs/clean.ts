@@ -32,8 +32,11 @@ export function cleanVerb(name: string, env: Env, repo?: string): VerbResult {
   const p = runPaths(name, env);
   if (!existsSync(p.runDir)) return repo === undefined ? refuse(`no such run: ${name}`) : settleCleanedRun(name, repo, env);
   const phase = readPhase(p);
+  if (phase === undefined) {
+    return refuse(`run ${name}: phase.json is missing or unreadable, so it cannot be confirmed that the turn has ended; check ${p.runDir} and remove it by hand if the turn is over`);
+  }
   const exited = phase?.phase === "exited";
-  const dead = phase !== undefined && typeof phase.pid === "number" && !pidAlive(phase.pid);
+  const dead = typeof phase.pid === "number" && !pidAlive(phase.pid);
   if ((!exited && !dead) || reaperStillRunning(phase)) {
     return refuse(`run ${name}: a turn is still running; wait for the turn to end, or stop it, before clean`);
   }

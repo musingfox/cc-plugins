@@ -74,7 +74,8 @@ export function writeAtomic(path: string, text: string): void {
 
 export function readPhase(p: RunPaths): Phase | undefined {
   try {
-    return JSON.parse(readFileSync(p.phase, "utf8")) as Phase;
+    const phase: unknown = JSON.parse(readFileSync(p.phase, "utf8"));
+    return typeof phase === "object" && phase !== null && !Array.isArray(phase) ? (phase as Phase) : undefined;
   } catch {
     return undefined;
   }
