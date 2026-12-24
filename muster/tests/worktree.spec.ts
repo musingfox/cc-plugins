@@ -101,6 +101,34 @@ describe("WorkerWorktree", () => {
 
     expect(localHooksPath(result.worktree)).toBeUndefined();
   });
+
+  test("H3: a worktree-level core.hooksPath wins over the local one", () => {
+    const repo = makeRepo();
+    git(repo, ["config", "extensions.worktreeConfig", "true"]);
+    git(repo, ["config", "--local", "core.hooksPath", "/nonexistent/global-ish"]);
+    git(repo, ["config", "--worktree", "core.hooksPath", ".githooks"]);
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h3", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(".githooks");
+  });
+
+  test("H4: with worktreeConfig on and only a local value, the clone keeps the local one", () => {
+    const repo = makeRepo();
+    git(repo, ["config", "extensions.worktreeConfig", "true"]);
+    git(repo, ["config", "--local", "core.hooksPath", ".githooks"]);
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h4", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(".githooks");
+  });
+
+  test("H5: several worktrees without worktreeConfig do not fail the clone; it falls back to local", () => {
+    const repo = makeRepo();
+    git(repo, ["config", "core.hooksPath", ".githooks"]);
+    git(repo, ["worktree", "add", "-q", "-b", "other", join(freshPath(), "other")]);
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h5", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(".githooks");
+  });
 });
 
 describe("fetchBranchBack", () => {

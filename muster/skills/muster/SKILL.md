@@ -5,7 +5,7 @@ description: Dispatch unattended worker sessions (Claude, or grok, omp or agy wi
 
 # Muster: coordinate unattended workers
 
-Each worker is a Claude session in its own clone of the repository (called the worktree below, under the run directory), on branch `muster/NAME`. Muster fetches that branch back into the repository at the end of every turn, so `git log muster/NAME` works from the repository. The clone keeps the repository's local `core.hooksPath`, so the repository's hooks run on the worker's commits. NAME must not already be a branch in the repository; a taken name is refused. NAME is the run name you choose; it must match `^[a-z0-9][a-z0-9-]{0,39}$`.
+Each worker is a Claude session in its own clone of the repository (called the worktree below, under the run directory), on branch `muster/NAME`. Muster fetches that branch back into the repository at the end of every turn, so `git log muster/NAME` works from the repository. The clone keeps the repository's `core.hooksPath` (the worktree-level value if it has one, else the local one), so the repository's hooks run on the worker's commits. NAME must not already be a branch in the repository; a taken name is refused. NAME is the run name you choose; it must match `^[a-z0-9][a-z0-9-]{0,39}$`.
 
 Requires Bun, Node 22 or later, and git. `run` starts each worker through the ACP adapter `@agentclientprotocol/claude-agent-acp`, which `bunx` fetches from registry.npmjs.org at the version pinned in `src/launch.ts`; the adapter declares Node 22 or later, and `bunx` runs it under `node`. Check with `bun --version` and `node --version` before the first dispatch.
 
