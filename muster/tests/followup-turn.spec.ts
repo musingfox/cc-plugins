@@ -408,8 +408,8 @@ describe("TurnsConfineTheAdapter", () => {
     for (const w of [layout.cache, ...writable(options)]) {
       for (const p of launched) expect(within(p, w)).toBe(false);
     }
-    expect(options.env).toMatchObject({ npm_config_cache: join(layout.cache, "npm"), BUN_INSTALL_CACHE_DIR: join(layout.cache, "bun") });
-    for (const p of [options.env.npm_config_cache, options.env.BUN_INSTALL_CACHE_DIR]) {
+    expect(options.env).toMatchObject({ npm_config_cache: join(layout.cache, "npm"), BUN_INSTALL_CACHE_DIR: join(layout.cache, "bun"), UV_CACHE_DIR: join(layout.cache, "uv"), UV_SYSTEM_CERTS: "false" });
+    for (const p of [options.env.npm_config_cache, options.env.BUN_INSTALL_CACHE_DIR, options.env.UV_CACHE_DIR]) {
       expect(options.sandbox.filesystem.allowWrite.some((w: string) => within(p, w))).toBe(true);
     }
   }

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { Channel } from "./channel";
 import { installCacheEnv, type Agent } from "./launch";
 import { DEFAULT_ALLOWED_HOSTS, sandboxOption } from "./sandbox";
@@ -94,7 +95,8 @@ export async function handshake(
           tools: WORKER_TOOLS,
           // The adapter starts from the launch cache and the Claude Code child inherits its env; this moves the
           // worker's own installs back to the cache its sandbox may write. The adapter merges env over its own.
-          env: installCacheEnv(opts.cache),
+          // uv's default cache lies outside the fence, and its system certificate store needs trustd, which the fence blocks.
+          env: { ...installCacheEnv(opts.cache), UV_CACHE_DIR: join(opts.cache, "uv"), UV_SYSTEM_CERTS: "false" },
           ...(sandbox ? { sandbox } : {}),
         },
       },
