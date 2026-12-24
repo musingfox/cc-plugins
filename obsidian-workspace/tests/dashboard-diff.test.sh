@@ -23,7 +23,8 @@ out=$(diffdash cross <"$tpl/dashboard-cross.base")
 # T2: every earlier template version, taken from git, is an unedited older template.
 n=0
 for kind in project cross; do
-  for sha in $(git log --format=%h -- "$tpl/dashboard-$kind.base" | tail -n +2); do
+  # dashboard-history files are named by 7-char shas; %h's length depends on the repo's size
+  for sha in $(git log --format=%H -- "$tpl/dashboard-$kind.base" | tail -n +2 | cut -c1-7); do
     want=$(git show "$sha:$tpl/dashboard-$kind.base" | sed 's/__PROJECT__/demo/g')
     args=("$kind"); [ "$kind" = project ] && args+=(demo)
     out=$(printf '%s\n' "$want" | diffdash "${args[@]}")
