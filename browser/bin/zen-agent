@@ -27,9 +27,11 @@ usage: zen-agent <command>
 EOF
 }
 
-listening() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+# -c zen: a system-wide lsof takes 12-29 s on some Macs. A connect probe (nc)
+# would be fast too, but gives no pid and touches Firefox's one-client port.
+listening() { lsof -nP -a -c zen -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 running() { listening "$BIDI_PORT"; }
-pid() { lsof -nP -t -iTCP:"$BIDI_PORT" -sTCP:LISTEN 2>/dev/null | head -1; }
+pid() { lsof -nP -t -a -c zen -iTCP:"$BIDI_PORT" -sTCP:LISTEN 2>/dev/null | head -1; }
 mode() { ps -o args= -p "$(pid)" | grep -q -- --headless && echo headless || echo headed; }
 
 # Rewritten on every launch: the profile belongs to this script.
@@ -56,7 +58,8 @@ stop() {
   osascript -l JavaScript -e "ObjC.import('AppKit');
     \$.NSRunningApplication.runningApplicationWithProcessIdentifier($p).terminate" >/dev/null
   for _ in $(seq 30); do
-    running || return 0
+    # The port closes before the process lets go of the profile.
+    kill -0 "$p" 2>/dev/null || return 0
     sleep 0.5
   done
   echo "zen-agent: Zen (pid $p) did not quit" >&2

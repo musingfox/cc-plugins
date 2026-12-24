@@ -1,6 +1,6 @@
 {
   "name": "browser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A browser agents drive while you watch and take over: your own Search browser (macOS, WebKit) first, a separate agent Zen over WebDriver BiDi for what Search cannot do — dialogs, select, iframes, uploads, downloads, console and network, JS, headless and batch scripts; one skill routes between them, with handoff rules for logins, 2FA, payments and secrets",
   "author": {
     "name": "musingfox"
