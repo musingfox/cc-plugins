@@ -56,6 +56,18 @@ describe("StopCommand", () => {
     expect(existsSync(p.stop)).toBe(false);
   });
 
+  test("R2: a dead client with an unanswered question prints 'already exited' and creates no STOP", () => {
+    const p = runPaths("d2", env);
+    createRunDir(p);
+    writeAtomic(p.meta, "{}");
+    writePhase(p, { phase: "running", pid: 999999 });
+    writeAtomic(p.question(1), JSON.stringify({ paths: [] }));
+    const r = stopVerb("d2", env);
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout).toBe("already exited d2 state=dead\n");
+    expect(existsSync(p.stop)).toBe(false);
+  });
+
   test("T3: stopping a missing run exits 1", () => {
     const r = stopVerb("nope", env);
     expect(r.exitCode).toBe(1);

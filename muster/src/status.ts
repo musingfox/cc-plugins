@@ -84,7 +84,9 @@ function classify(runDir: string, name: string): StatusLine {
   const phase = readObject(join(runDir, "phase.json"));
 
   // A stopped or blocked run no longer waits on its question, so the question must not mask the stop.
-  if (report.kind !== "blocked" && phase?.phase !== "exited") {
+  // Likewise a client that died while waiting cannot resume after an answer; let the pid check below say dead.
+  const clientGone = typeof phase?.pid === "number" && !pidAlive(phase.pid);
+  if (report.kind !== "blocked" && phase?.phase !== "exited" && !clientGone) {
     const question = pendingQuestion(runDir);
     if (question) {
       return { name, state: "question", question: question.n, paths: question.paths };
