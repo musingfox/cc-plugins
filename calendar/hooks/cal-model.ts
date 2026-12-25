@@ -109,6 +109,7 @@ function rowsOf(events: CalEvent[], nowMs: number, tz: string): CalRow[] {
   const tomorrow = localOf(nowMs + DAY_MS, tz).date
   const seen = new Set<string>()
   const lines = events
+    .filter((event) => !(event.end?.kind === 'time' && event.end.ms <= nowMs))
     .map((event) => ({ event, start: startOf(event.start, tz) }))
     .filter(({ event, start }) => {
       const key = `${event.id}|${start.date}|${start.time}`

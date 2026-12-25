@@ -78,6 +78,25 @@ describe('calModelOf', () => {
     expect([row!.note, row!.isNext]).toEqual(['進行中', true])
   })
 
+  test('a meeting that has ended drops off and the next one is marked next', () => {
+    const events = eventsOf({
+      events: [
+        { id: 'a', summary: 'Standup', start: { dateTime: '2026-09-25T10:00:00+08:00' }, end: { dateTime: '2026-09-25T10:30:00+08:00' } },
+        { id: 'b', summary: 'Review', start: { dateTime: '2026-09-25T11:00:00+08:00' }, end: { dateTime: '2026-09-25T12:00:00+08:00' } },
+      ],
+    })!
+    const rows = calModelOf({ ...good, events }, NOW + 40 * 60_000, TZ).rows
+    expect(rows.map((r) => [r.title, r.isNext])).toEqual([['Review', true]])
+  })
+
+  test('a meeting one minute before its end still reads 進行中', () => {
+    const events = eventsOf({
+      events: [{ id: 'a', summary: 'Standup', start: { dateTime: '2026-09-25T10:00:00+08:00' }, end: { dateTime: '2026-09-25T10:30:00+08:00' } }],
+    })!
+    const [row] = calModelOf({ ...good, events }, NOW + 29 * 60_000, TZ).rows
+    expect([row!.note, row!.isNext]).toEqual(['進行中', true])
+  })
+
   test('a countdown under an hour reads minutes only', () => {
     const events = eventsOf({ events: [{ id: 'x', summary: 'Call', start: { dateTime: '2026-09-25T10:45:00+08:00' } }] })!
     expect(calModelOf({ ...good, events }, NOW, TZ).rows[0]!.note).toBe('還有 45m')
