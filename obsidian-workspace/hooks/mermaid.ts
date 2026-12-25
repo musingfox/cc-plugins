@@ -13,7 +13,7 @@ type Fence = { char: string; length: number; indent: number; mermaid: boolean; t
 const OPENER = /^( {0,3})(`{3,}|~{3,})(.*)$/
 const CLOSER = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 
-function openerOf(line: string): Fence | null {
+export function openerOf(line: string): Fence | null {
   const match = OPENER.exec(line)
   if (!match) return null
   const [, indent, run, info] = match
@@ -23,9 +23,24 @@ function openerOf(line: string): Fence | null {
   return { char: run[0], length: run.length, indent: indent.length, mermaid, text: '', content: [] }
 }
 
-function closes(fence: Fence, line: string) {
+export function closes(fence: Fence, line: string) {
   const match = CLOSER.exec(line)
   return match !== null && match[1][0] === fence.char && match[1].length >= fence.length
+}
+
+// Marks each line that opens, fills or closes a closed fence; an opener with no closer starts nothing, as in splitFences.
+export function fencedLines(lines: string[]): boolean[] {
+  const fenced: boolean[] = new Array(lines.length).fill(false)
+  for (let at = 0; at < lines.length; at++) {
+    const fence = openerOf(lines[at])
+    if (!fence) continue
+    let end = at + 1
+    while (end < lines.length && !closes(fence, lines[end])) end++
+    if (end === lines.length) continue
+    for (let inside = at; inside <= end; inside++) fenced[inside] = true
+    at = end
+  }
+  return fenced
 }
 
 function unindent(line: string, indent: number) {

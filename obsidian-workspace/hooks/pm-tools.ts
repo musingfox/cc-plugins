@@ -1,4 +1,5 @@
 import { AC_HEADING, CHECKBOX } from './card.ts'
+import { fencedLines } from './mermaid.ts'
 import { cardPathArgv } from './base-argv.ts'
 import type { Scope } from './base-argv.ts'
 import { isBadCardName, taskFolder } from './argv.ts'
@@ -22,9 +23,11 @@ export function tickAc(text: string, index: number, checked: boolean): Edit {
   const start = bodyStart(lines)
   const heading = lines.findIndex((line, at) => at >= start && AC_HEADING.test(line))
   if (heading < 0) return { refused: NO_BOX }
+  const fenced = fencedLines(lines)
   let seen = 0
   for (let at = heading + 1; at < lines.length; at++) {
     const line = lines[at]
+    if (fenced[at]) continue
     if (line.startsWith('# ') || line.startsWith('## ')) break
     if (!CHECKBOX.test(line)) continue
     seen += 1
@@ -43,14 +46,15 @@ export function lineProblem(line: string): string | null {
   return line.trim() === '' || CONTROL.test(line) ? LINE_REFUSAL : null
 }
 
-// The Notes section runs to the next `#` or `##` heading, as the acceptance-criteria section does.
+// The Notes section runs to the next `#` or `##` heading, as the acceptance-criteria section does; lines in a code fence are never headings.
 export function appendNote(text: string, line: string): Edit {
   if (lineProblem(line)) return { refused: LINE_REFUSAL }
   const lines = text.split('\n')
-  const heading = lines.findIndex((value) => /^## Notes\s*$/.test(value))
+  const fenced = fencedLines(lines)
+  const heading = lines.findIndex((value, at) => !fenced[at] && /^## Notes\s*$/.test(value))
   if (heading < 0) return { text: `${text}${text.endsWith('\n') ? '\n' : '\n\n'}## Notes\n- ${line}\n` }
   let end = heading + 1
-  while (end < lines.length && !lines[end].startsWith('# ') && !lines[end].startsWith('## ')) end++
+  while (end < lines.length && (fenced[end] || (!lines[end].startsWith('# ') && !lines[end].startsWith('## ')))) end++
   let last = heading
   for (let at = heading + 1; at < end; at++) if (lines[at].trim() !== '') last = at
   lines.splice(last + 1, 0, `- ${line}`)
