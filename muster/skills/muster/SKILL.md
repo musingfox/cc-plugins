@@ -78,7 +78,7 @@ When the state is `question`, decide and answer it. The only decisions are `allo
 bun ${CLAUDE_PLUGIN_ROOT}/src/muster.ts answer NAME allow
 ```
 
-Add `--n N` when more than one question is pending. Then wait again. A question left unanswered for 30 minutes ends the run. Muster writes `REPORT.md` only when a turn ends, and the turn the timeout cuts short never ends on its own, so muster writes a `BLOCKED` report with `question-timeout` as the reason and the run ends `blocked`. Set `MUSTER_QUESTION_TIMEOUT_MS` in the environment of `muster run` or `muster followup` to change the limit for that turn.
+Add `--n N` when more than one question is pending. Then wait again. A question left unanswered for 30 minutes ends the run. Muster writes `REPORT.md` only when a turn ends, and the turn the timeout cuts short never ends on its own, so muster writes a `BLOCKED` report with `question-timeout` as the reason and the run ends `blocked`. Set `MUSTER_QUESTION_TIMEOUT_MS` in the environment of `muster run` or `muster followup` to change the limit for that turn. It is checked when the command starts: it must be a positive number of milliseconds and at most 2147483647 (about 24.8 days), and anything else is refused with exit code 2.
 
 ## Follow up
 
