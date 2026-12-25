@@ -18,23 +18,51 @@
 // decides how the UI toggles.
 
 function createFeedbackModel() {
+    // A value loses its quotes only when it is one quoted scalar: same quote at
+    // both ends and none of that quote inside. A lone "" or '' is an empty value.
+    function unquote(v) {
+        var m = String(v).match(/^(["'])([\s\S]*)\1$/);
+        return m && m[2].indexOf(m[1]) === -1 ? m[2] : v;
+    }
+
+    // Free text is stored verbatim: its quotes belong to the text.
+    function isNotesKey(k) { return k === 'notes' || /\.notes$/.test(k); }
+    // Fields whose value is a ｜/| separated list; each segment is unquoted alone.
+    function isPipeKey(k) { return /^(?:[^.\s]+\.)?(?:options|choice|recommend)$/.test(k); }
+
+    function parseValue(k, raw) {
+        var v = raw.trim();
+        if (isNotesKey(k)) return v === '""' || v === "''" ? '' : v;
+        if (!isPipeKey(k)) return unquote(v);
+        var segs = splitPipes(v);
+        var plain = v.split(/[｜|]/).map(function (s) { return s.trim(); }).filter(Boolean);
+        return segs.every(function (s, i) { return s === plain[i]; }) ? v : segs.join(' | ');
+    }
+
     // Split `---\n<fm>\n---\n<body>`; body is captured VERBATIM. A doc without
     // a leading frontmatter block is treated as all-body (no controls panel).
+    // Each key also keeps its source lines (the key line plus any list, indented
+    // or other non-key lines after it), so serialize can replay untouched keys
+    // exactly and rewrite only the ones whose value changed.
     function parse(md) {
         var m = md.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-        var fm = {}, order = [], body = md;
+        var fm = {}, order = [], body = md, lead = [], raw = {}, orig = {};
         if (m) {
             body = m[2];
+            var cur = null;
             m[1].split('\n').forEach(function (line) {
-                var kv = line.match(/^([^:]+?):\s*(.*)$/);
+                var kv = /^\s|^-(\s|$)/.test(line) ? null : line.match(/^([^:]+?):\s*(.*)$/);
                 if (kv) {
                     var k = kv[1].trim();
-                    fm[k] = kv[2].trim().replace(/^["']|["']$/g, '');
+                    fm[k] = orig[k] = parseValue(k, kv[2]);
                     order.push(k);
-                }
+                    cur = [line];
+                    (raw[k] = raw[k] || []).push(cur);
+                } else if (cur) cur.push(line);
+                else lead.push(line);
             });
         }
-        return { fm: fm, fmOrder: order, body: body };
+        return { fm: fm, fmOrder: order, body: body, lead: lead, raw: raw, orig: orig };
     }
 
     var Q_KEY = /^([^.\s]+)\.(title|options|recommend|multi|choice|notes)$/;
@@ -42,7 +70,7 @@ function createFeedbackModel() {
     function splitPipes(v) {
         return String(v || '')
             .split(/[｜|]/)
-            .map(function (s) { return s.trim(); })
+            .map(function (s) { return unquote(s.trim()); })
             .filter(Boolean);
     }
 
@@ -135,10 +163,22 @@ function createFeedbackModel() {
     }
 
     function serialize(model) {
-        var out = '---\n';
+        var out = '---\n', seen = {};
+        (model.lead || []).forEach(function (l) { out += l + '\n'; });
         model.fmOrder.forEach(function (k) {
             var v = model.fm[k];
+            var n = seen[k] = (seen[k] || 0) + 1;
+            var src = model.raw && model.raw[k] && model.raw[k][n - 1];
+            if (src && model.orig[k] === v) {
+                src.forEach(function (l) { out += l + '\n'; });
+                return;
+            }
             out += (v == null || v === '') ? (k + ':\n') : (k + ': ' + v + '\n');
+            // The old value's own lines (block scalar text, list items) go with
+            // it; blank lines and comments after the key stay.
+            (src || []).slice(1).forEach(function (l) {
+                if (!l.trim() || !(/^\s/.test(l) || /^-(\s|$)/.test(l))) out += l + '\n';
+            });
         });
         out += '---\n' + model.body;
         return out;

@@ -151,7 +151,9 @@ the updated markdown to paste back instead.
 ## Round-trip preservation
 
 Body preserved byte-for-byte; frontmatter key order preserved. A no-op
-load→serialize is exact; setting feedback appends `choice`/`notes` once
+load→serialize is exact, including list items, comment lines and quoted values: a
+key whose value did not change is written back from its original lines, and only
+changed keys are rewritten. Setting feedback appends `choice`/`notes` once
 (idempotent) and leaves the body unchanged. Round mode holds the same guarantees
 per question, and inserts a missing `<id>.choice` / `<id>.notes` inside its own
 block rather than at the end. Verified by `viz/tests/feedback.roundtrip.test.js`

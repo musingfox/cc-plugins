@@ -172,6 +172,75 @@ describe('feedback round mode', () => {
     });
 });
 
+describe('feedback frontmatter fidelity', () => {
+    const fx = f => readFileSync(join(FIXTURES_DIR, f), 'utf-8');
+
+    test('quoted notes text survives two save/load cycles', () => {
+        const m = M.parse(fx('sample.md'));
+        M.setFeedback(m, '收工', '改成 "快取"');
+        const once = M.serialize(m);
+        const m2 = M.parse(once);
+        expect(M.getNotes(m2)).toBe('改成 "快取"');
+        const twice = M.serialize(m2);
+        expect(twice).toBe(once);
+        expect(M.getNotes(M.parse(twice))).toBe('改成 "快取"');
+    });
+
+    test('answering keeps the tags list and quoted title intact', () => {
+        const m = M.parse(fx('yaml-list.md'));
+        M.setFeedback(m, 'A', 'ok');
+        const out = M.serialize(m);
+        expect(out).toContain('title: "Say: hi"\n');
+        expect(out).toContain('tags:\n- a\n- b\nlabels:\n  - x\n  - y\n# 備註：這行不是鍵\n');
+        expect(out).toContain('choice: A\nnotes: ok\n');
+    });
+
+    test('quotes strip only around a single quoted scalar', () => {
+        const m = M.parse('---\na: "x"\nb: \'y\'\nc: "p" | "q"\nd: ""\ne: \'\'\nf: "x\'\nnotes: "n"\nq1.notes: \'m\'\n---\n');
+        expect(m.fm.a).toBe('x');
+        expect(m.fm.b).toBe('y');
+        expect(m.fm.c).toBe('"p" | "q"');
+        expect(m.fm.d).toBe('');
+        expect(m.fm.e).toBe('');
+        expect(m.fm.f).toBe('"x\'');
+        expect(m.fm.notes).toBe('"n"');
+        expect(m.fm['q1.notes']).toBe("'m'");
+    });
+
+    test('quoted options and recommend split per segment and match', () => {
+        const m = M.parse(fx('yaml-list.md'));
+        expect(M.options(m)).toEqual(['A', 'B']);
+        expect(m.fm.recommend).toBe('A');
+        M.setFeedback(m, 'B', '');
+        const re = M.parse(M.serialize(m));
+        expect(M.options(re)).toContain(re.fm.choice);
+        const r = M.parse('---\nq1.title: T\nq1.options: "X" | \'Y\'\nq1.recommend: "X"\nq1.choice: "Y"\n---\n');
+        const q = M.questions(r)[0];
+        expect(q.options).toEqual(['X', 'Y']);
+        expect(q.recommend).toBe('X');
+        expect(q.choice).toEqual(['Y']);
+    });
+
+    test('blank line and comment between keys survive answering q1', () => {
+        const md = '---\nq1.title: T1\nq1.options: A | B\nq1.choice:\nq1.notes:\n\n# next question\nq2.title: "T2: x"\n---\nb\n';
+        const m = M.parse(md);
+        M.setAnswer(m, 'q1', ['A'], 'n');
+        expect(M.serialize(m)).toBe('---\nq1.title: T1\nq1.options: A | B\nq1.choice: A\nq1.notes: n\n\n# next question\nq2.title: "T2: x"\n---\nb\n');
+    });
+
+    test('old indented lines of a rewritten key do not linger', () => {
+        const md = '---\nviz: feedback\nnotes: |\n  old line one\n  old line two\nafter: keep\n---\nb\n';
+        const m = M.parse(md);
+        M.setNotes(m, 'new');
+        expect(M.serialize(m)).toBe('---\nviz: feedback\nnotes: new\nafter: keep\n---\nb\n');
+    });
+
+    test('lines before the first key are preserved', () => {
+        const md = '---\n# lead comment\nviz: feedback\n---\nb\n';
+        expect(M.serialize(M.parse(md))).toBe(md);
+    });
+});
+
 // The recipe doc's templates are what agents copy; parse them as written.
 describe('feedback recipe templates parse clean', () => {
     const doc = readFileSync(join(import.meta.dir, '..', 'skills', 'viz-render',
