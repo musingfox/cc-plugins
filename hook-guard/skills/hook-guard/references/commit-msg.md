@@ -2,7 +2,7 @@
 
 Generate as `.githooks/commit-msg` (chmod +x). Receives commit-message file as `$1`.
 
-Format: `<type>(<scope>)?!?: <description>` — types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`. Subject ≤ 72 chars. Merge and fixup/squash commits are skipped.
+Format: `<type>(<scope>)?!?: <description>` — types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`. Subject ≤ 72 chars. Subjects git generates itself are skipped: `Merge`, `Revert`, `Reapply`, and `fixup!`/`squash!`/`amend!`.
 
 ```bash
 #!/usr/bin/env bash
@@ -11,8 +11,8 @@ set -euo pipefail
 COMMIT_MSG_FILE="$1"
 COMMIT_MSG=$(head -1 "$COMMIT_MSG_FILE")
 
-echo "$COMMIT_MSG" | grep -qE '^Merge ' && exit 0
-echo "$COMMIT_MSG" | grep -qE '^(fixup|squash)! ' && exit 0
+echo "$COMMIT_MSG" | grep -qE '^(Merge|Revert|Reapply) ' && exit 0
+echo "$COMMIT_MSG" | grep -qE '^(fixup|squash|amend)! ' && exit 0
 
 PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._-]+\))?!?:\s.+'
 
