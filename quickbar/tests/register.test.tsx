@@ -103,3 +103,22 @@ test('a command typed with arguments draws a fill Button that puts it in the pro
   expect(runs.filter((r) => r === 'commit').length).toBe(2)
   await ui.unmount()
 })
+
+test('forgetting a command also forgets that it was typed with arguments', async ($, on) => {
+  const runs: string[] = []
+  const fills: string[] = []
+  engine(on, runs, [], fills)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as any)
+  await $.command.run({ ...TYPED, command: 'commit', args: 'fix the band' })
+  await settle()
+  await $.command.run({ ...TYPED, command: 'quickbar', args: 'forget /commit' })
+  await settle()
+  await $.command.run({ ...TYPED, command: 'commit', args: '' })
+  await settle()
+  const ui = await $.ui.mount(BAND)
+  await ui.press({ key: '/commit' })
+  await settle()
+  expect(fills).toEqual([])
+  expect(runs).toEqual(['commit', 'commit', 'commit'])
+  await ui.unmount()
+})

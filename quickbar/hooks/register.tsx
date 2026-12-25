@@ -99,6 +99,9 @@ async function configure($: any, args: string): Promise<string> {
       const counts = await countsOf($)
       delete counts[entry]
       await $.store.set('counts', counts)
+      const withArgs = await countsOf($, 'withArgs')
+      delete withArgs[entry]
+      await $.store.set('withArgs', withArgs)
     }
     $.ui.invalidate('ui.render')
     return `${verb} ${entry}: done.`
