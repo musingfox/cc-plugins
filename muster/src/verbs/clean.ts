@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { type Env, readPhase, runPaths, type RunPaths } from "../layout";
 import { reaperStillRunning, settleAbandonedTurn } from "../reap";
 import { appendLog, identityOf, projectOf, readMeta, str } from "../run-log";
@@ -59,6 +60,8 @@ export function cleanVerb(name: string, env: Env, repo?: string): VerbResult {
       );
     }
   }
+  const unsaved = unsavedWork(name, p.worktree, meta.repoRoot);
+  if (unsaved) return refuse(unsaved);
   // What the line says of the run is read before the directory goes.
   const raw = readMeta(p);
   const known = { ...identityOf(raw, phase), state: readStatus(p.runDir).state, base: str(raw.baseSha) };
@@ -67,6 +70,60 @@ export function cleanVerb(name: string, env: Env, repo?: string): VerbResult {
   const settled = settleBranch(meta.repoRoot, name);
   logClean(p, meta.repoRoot, known, settled);
   return { exitCode: 0, stdout: settled ? `${removed}${settled.fate}\n` : removed, stderr: "" };
+}
+
+const LISTED_FILES = 10;
+
+// Why the clone holds work the repository does not, or undefined when it holds none. Checked only where the clone has its own .git,
+// since git would otherwise search upward into some other repository. A git command that fails refuses: it is never read as clean.
+function unsavedWork(name: string, clone: string, repoRoot: string): string | undefined {
+  if (!existsSync(join(clone, ".git"))) return undefined;
+  const fail = (args: string[], why: string) => `run ${name}: git ${args.join(" ")} failed, so the clone cannot be confirmed saved; nothing removed: ${why}`;
+
+  const statusArgs = ["status", "--porcelain"];
+  // git() trims its output, which would eat the first line's leading space, so status is read raw.
+  const status = Bun.spawnSync(["git", "-C", clone, ...statusArgs], { stdout: "pipe", stderr: "pipe" });
+  if (status.exitCode !== 0) return fail(statusArgs, status.stderr.toString().trim());
+  const changed = status.stdout.toString().split("\n").filter((l) => l !== "");
+  if (changed.length > 0) {
+    const shown = changed.slice(0, LISTED_FILES).map((l) => `  ${l}`);
+    if (changed.length > LISTED_FILES) shown.push(`  and ${changed.length - LISTED_FILES} more`);
+    return [
+      `run ${name}: the clone has ${changed.length} uncommitted change(s) the repository does not hold; nothing removed:`,
+      ...shown,
+      `commit them in ${clone}, then fetch the branch as in the skill's Collect section and run clean again; or remove ${dirname(clone)} yourself if the work is not wanted`,
+    ].join("\n");
+  }
+
+  const heads = ["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"];
+  const branches = git(clone, heads);
+  if (!branches.ok) return fail(heads, branches.stderr);
+  const head = git(clone, ["rev-parse", "--verify", "HEAD^{commit}"]);
+  if (!head.ok) return fail(["rev-parse", "--verify", "HEAD^{commit}"], head.stderr);
+  const tips = branches.stdout.split("\n").filter((l) => l !== "").map((l) => {
+    const space = l.lastIndexOf(" ");
+    return { ref: l.slice(0, space), sha: l.slice(space + 1) };
+  });
+  if (!tips.some((t) => t.sha === head.stdout)) tips.push({ ref: "HEAD", sha: head.stdout });
+
+  const missing: { ref: string; sha: string }[] = [];
+  for (const tip of tips) {
+    const known = git(repoRoot, ["cat-file", "-e", `${tip.sha}^{commit}`]);
+    if (!known.ok) {
+      missing.push(tip);
+      continue;
+    }
+    const containing = ["for-each-ref", "--contains", tip.sha, "--count=1", "--format=%(refname)"];
+    const found = git(repoRoot, containing);
+    if (!found.ok) return fail(containing, found.stderr);
+    if (found.stdout === "") missing.push(tip);
+  }
+  if (missing.length === 0) return undefined;
+  return [
+    `run ${name}: the clone holds commits no ref in the repository contains; nothing removed:`,
+    ...missing.map((t) => `  ${t.ref} ${t.sha}\n    git -C ${repoRoot} fetch ${clone} ${t.ref}:refs/heads/muster/${name}-${t.ref === "HEAD" ? "detached" : t.ref}`),
+    `fetch them with the commands above, or remove ${dirname(clone)} yourself once you are sure they are not wanted`,
+  ].join("\n");
 }
 
 // What the last turn's reap could not end and is still alive, or why it could not look, as lines for the output.
