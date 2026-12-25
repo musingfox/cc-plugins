@@ -140,3 +140,46 @@ describe("WatchCommand argv", () => {
     expect(lines.at(-1)).toBe("w1 state=question question=1");
   });
 });
+
+describe("WatchCommand --interval-ms validation", () => {
+  const rejected = async (args: string[]) => {
+    makeRun();
+    return (async () => watchMain(["w1", ...args], env(), () => {}))();
+  };
+
+  test("V1: a missing value is a UsageError naming the flag", async () => {
+    await expect(rejected(["--interval-ms"])).rejects.toMatchObject({
+      name: "UsageError",
+      message: expect.stringContaining("--interval-ms must be a positive number"),
+    });
+  });
+
+  test("V2: a non-numeric value is rejected and echoed", async () => {
+    await expect(rejected(["--interval-ms", "abc"])).rejects.toMatchObject({
+      name: "UsageError",
+      message: expect.stringContaining('got "abc"'),
+    });
+  });
+
+  test("V3: zero and negative values are rejected", async () => {
+    await expect(rejected(["--interval-ms", "0"])).rejects.toMatchObject({ name: "UsageError" });
+    await expect(rejected(["--interval-ms", "-5"])).rejects.toMatchObject({ name: "UsageError" });
+  });
+
+  test("V4: a value above 2147483647 is rejected and the message names the limit", async () => {
+    await expect(rejected(["--interval-ms", "2147483648"])).rejects.toMatchObject({
+      name: "UsageError",
+      message: expect.stringContaining("2147483647"),
+    });
+  });
+
+  test("V5: 250 and the 2147483647 limit are accepted", async () => {
+    const p = makeRun();
+    writePhase(p, { phase: "exited", fetched: true });
+    writeFileSync(p.report, "DONE\nok");
+    for (const v of ["250", "2147483647"]) {
+      const result = await watchMain(["w1", "--interval-ms", v], env(), () => {});
+      expect(result.exitCode).toBe(0);
+    }
+  });
+});

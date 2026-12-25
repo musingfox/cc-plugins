@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type Env, readPhase, runPaths } from "../layout";
+import { type Env, readPhase, runPaths, UsageError } from "../layout";
 import { reaperStillRunning, settleAbandonedTurn } from "../reap";
 import { readStatus, renderStatus, type RunState } from "../status";
 import type { VerbResult } from "./status";
@@ -49,9 +49,21 @@ export async function watchVerb(name: string, env: Env, opts: WatchOptions): Pro
   }
 }
 
+// WHY: setTimeout treats NaN and 0 as no wait, and fires after about 1 ms above this limit, so either would
+// turn watch into a busy loop that re-reads the run directory.
+const MAX_INTERVAL_MS = 2147483647;
+
+function parseIntervalMs(raw: string | undefined): number {
+  const n = raw === undefined ? NaN : Number(raw);
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_INTERVAL_MS) {
+    throw new UsageError(`--interval-ms must be a positive number of at most ${MAX_INTERVAL_MS}, got "${raw ?? ""}"`);
+  }
+  return n;
+}
+
 export function watchMain(argv: string[], env: Env, write: (line: string) => void): Promise<VerbResult> {
   const [name = "", ...rest] = argv;
   const flag = rest.indexOf("--interval-ms");
-  const intervalMs = flag === -1 ? undefined : Number(rest[flag + 1]);
+  const intervalMs = flag === -1 ? undefined : parseIntervalMs(rest[flag + 1]);
   return watchVerb(name, env, { intervalMs, write });
 }
