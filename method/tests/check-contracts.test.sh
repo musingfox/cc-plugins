@@ -10,7 +10,7 @@ bad() { FAIL=$((FAIL+1)); echo "FAIL - $1"; }
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/../scripts/check-contracts.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-contracts.XXXXXX")"
 trap 'chmod -R u+rwx "$TMP" 2>/dev/null; rm -rf "$TMP"' EXIT
 
 # A contract that satisfies every rule; cases break one field at a time.
@@ -96,6 +96,21 @@ run_doc "second test case checked by id" "$(mut '.test_cases+=[{"id":"T2","given
 # --- several contracts, each named in its own lines ---
 run_doc "violations in two contracts" "$GOOD,$(mut '.name="D"|.observes=[]'),$(mut '.name="E"|del(.test_cases)')" 1 "D: observes is empty
 E: test_cases is missing"
+
+# --- rules scope-gate.sh and revert-gate.sh also enforce (they refuse the file as contracts-malformed) ---
+run_raw() { printf '%s' "$2" >"$TMP/f.json"; run_case "$1" "$TMP/f.json" "$3" "$4"; }
+run_raw "schema_version missing" "{\"contracts\":[$GOOD]}" 1 "schema_version is not 1"
+run_raw "schema_version 2" "{\"schema_version\":2,\"contracts\":[$GOOD]}" 1 "schema_version is not 1"
+run_raw "schema_version string \"1\"" "{\"schema_version\":\"1\",\"contracts\":[$GOOD]}" 1 "schema_version is not 1"
+run_raw "schema_version null" "{\"schema_version\":null,\"contracts\":[$GOOD]}" 1 "schema_version is not 1"
+run_raw "schema_version 1.0 accepted like the gates" "{\"schema_version\":1.0,\"contracts\":[$GOOD]}" 0 ""
+run_raw "schema_version bad and empty contracts" '{"schema_version":2,"contracts":[]}' 1 "schema_version is not 1"
+run_doc "name missing" "$(mut 'del(.name)')" 1 "#0: name is missing or not a string"
+run_doc "name not a string" "$(mut '.name=5')" 1 "#0: name is missing or not a string"
+run_doc "name null in second contract" "$GOOD,$(mut '.name=null')" 1 "#1: name is missing or not a string"
+run_doc "touches_files entry not a string" "$(mut '.touches_files=["a.sh","t.sh",5]')" 1 "C: touches_files entry 5 is not a string"
+run_doc "test_files entry not a string" "$(mut '.test_files=["t.sh",7]')" 1 "C: test_files entry 7 is not a string
+C: test_files entry 7 is not in touches_files"
 
 # --- never writes a file ---
 mkdir "$TMP/ro"; doc "$(mut 'del(.observes)')" >"$TMP/ro/f.json"
