@@ -225,6 +225,15 @@ check_syntax_validation() {
   local found=0
   for file in $(staged_files); do
     [ -f "$file" ] || continue
+    # JSONC by convention (comments, trailing commas): jq would reject them, so skip the syntax check.
+    # tsconfig/jsconfig match the file name only; * in a case pattern also matches /.
+    base="${file##*/}"
+    case "$base" in
+      tsconfig*.json|jsconfig*.json) continue ;;
+    esac
+    case "$file" in
+      .vscode/*.json|*/.vscode/*.json|.devcontainer/*.json|*/.devcontainer/*.json) continue ;;
+    esac
     case "$file" in
       *.json)
         if command -v jq &>/dev/null; then
