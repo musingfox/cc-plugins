@@ -94,7 +94,7 @@ Use `followup NAME --file PATH` for longer text. `followup` removes the previous
 
 ## Collect
 
-Muster writes `<RUNDIR>/REPORT.md` itself from the worker's final message of each turn; the worker writes no file outside its worktree. The first line of that message, `DONE` or `BLOCKED`, decides the state, and a first line that is anything else makes the run `malformed`; the lines after it hold what the commits do not show. Each follow-up turn replaces the report.
+Muster writes `<RUNDIR>/REPORT.md` itself from the worker's final message of each turn; the worker writes no file outside its worktree. The first line of that message, `DONE` or `BLOCKED`, decides the state, and a first line that is anything else makes the run `malformed`. A first line that is `BLOCKED` followed by a dash, colon, comma, full stop or opening parenthesis and the reason (`BLOCKED — only the commit is left`) is still `blocked`: muster moves the reason to the next line. `DONE` gets no such leniency, and `BLOCKED by x` stays `malformed`. The lines after it hold what the commits do not show. Each follow-up turn replaces the report.
 
 When the state is `done`, read the report and the worker's commits from the repository. A report state appears only after the branch fetch-back has finished; a `fetch-error=` field on the status line means it failed and the branch may be missing:
 
