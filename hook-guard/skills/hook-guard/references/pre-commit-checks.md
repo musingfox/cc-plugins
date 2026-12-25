@@ -111,7 +111,9 @@ check_sensitive_paths() {
   local found=0
   for file in $(staged_files); do
     case "$file" in
-      .env|.env.*|*.env|credentials.json|token.json|*secret*|*credential*)
+      # Templates belong in version control at any depth; check_secrets still scans their content.
+      .env.example|.env.sample|.env.template|*/.env.example|*/.env.sample|*/.env.template) ;;
+      .env|.env.*|*/.env|*/.env.*|*.env|credentials.json|token.json|*/token.json|*secret*|*credential*)
         fail "Sensitive file staged: $file"; found=1 ;;
     esac
   done
