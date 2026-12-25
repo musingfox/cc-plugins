@@ -18,7 +18,7 @@ import { appendLog, identityOf, readMeta, runIdentity, str } from "./run-log";
 import { readStatus } from "./status";
 import { createTerminator, killGraceMs, type TerminatorState } from "./termination";
 import { DEFAULT_ALLOWED_HOSTS, globalHooksPath, resolveAllowedHosts, workerTempDirs } from "./sandbox";
-import { createWorkerWorktree, fetchBranchBack } from "./worktree";
+import { createWorkerWorktree, fetchBranchBack, git } from "./worktree";
 
 export type DispatchRequest = {
   ticket: string;
@@ -69,7 +69,17 @@ function setPhase(layout: RunPaths, phase: string, extra: Phase = {}): void {
 export function recordFetch(layout: RunPaths, result: ReturnType<typeof fetchBranchBack>, extra: Phase = {}): void {
   const kept = readPhase(layout)?.fetched === true ? readPhase(layout)?.head : undefined;
   const head = kept ?? (result.ok ? result.sha : undefined);
-  writePhase(layout, { fetched: true, fetchError: result.ok ? undefined : result.error, head, ...extra });
+  writePhase(layout, { fetched: true, fetchError: result.ok ? undefined : result.error, head, uncommitted: countUncommitted(layout.worktree), ...extra });
+}
+
+// The entries of git status --porcelain in the clone: work the worker left that no commit holds, so the head
+// may not hold it. Untracked directories count as one entry. Undefined when clean or when git fails, so a
+// count from an earlier turn does not stay in phase.json.
+function countUncommitted(worktree: string): number | undefined {
+  const status = git(worktree, ["status", "--porcelain"]);
+  if (!status.ok) return undefined;
+  const n = status.stdout.split("\n").filter((l) => l !== "").length;
+  return n > 0 ? n : undefined;
 }
 
 const readText = (path: string): string | null => {
