@@ -86,7 +86,7 @@ Layers and responsibilities today:
 | Layer | File | Responsibility | Recipe-aware? |
 |---|---|---|---|
 | Dispatcher | `lib/render.sh` | Read `viz: <recipe>` frontmatter, swap template, run server | Yes (only switches template path) |
-| HTTP | `lib/server.py` | Serve `/tmp/viz`, `/api/health`, `/api/stat`, `/api/read`, `/api/save` | No — generic for any `.md` |
+| HTTP | `lib/server.py` | Serve `/tmp/viz`, `/api/health`, `/api/stat`, `/api/read`, `/api/save`; refuse other Hosts and cross-site requests | No — generic for any `.md` |
 | Generic viewer | `lib/template.html` | Markdown → styled HTML, no save | No |
 | Recipe template | `lib/recipes/<name>.html` | Parse markdown → model → interactive UI → serialize back | Yes — hand-written per recipe |
 | Spec | `skills/viz-render/references/recipes/<name>.md` | Markdown shape contract for agents | Yes |
