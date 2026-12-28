@@ -38,7 +38,7 @@ const T1_PARAMS = {
         settingSources: [],
         settings: { permissions: { ask: ["WebFetch"] }, disableClaudeAiConnectors: true },
         tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebFetch", "WebSearch", "ToolSearch", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList"],
-        env: { npm_config_cache: "/tmp/muster-cache/npm", BUN_INSTALL_CACHE_DIR: "/tmp/muster-cache/bun" },
+        env: { npm_config_cache: "/tmp/muster-cache/npm", BUN_INSTALL_CACHE_DIR: "/tmp/muster-cache/bun", UV_CACHE_DIR: "/tmp/muster-cache/uv", UV_SYSTEM_CERTS: "false" },
         sandbox: {
           enabled: true,
           failIfUnavailable: true,

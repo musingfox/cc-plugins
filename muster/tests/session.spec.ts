@@ -415,7 +415,7 @@ describe("WorkerSessionLoop", () => {
     expect(echoed.npm_config_cache).toBe(join(layout.launchCache, "npm"));
     expect(echoed.BUN_INSTALL_CACHE_DIR).toBe(join(layout.launchCache, "bun"));
     const options = events(layout.events).find((e) => e.dir === "out" && e.msg.method === "session/new")?.msg.params._meta.claudeCode.options;
-    expect(options.env).toEqual({ npm_config_cache: join(layout.cache, "npm"), BUN_INSTALL_CACHE_DIR: join(layout.cache, "bun") });
+    expect(options.env).toEqual({ npm_config_cache: join(layout.cache, "npm"), BUN_INSTALL_CACHE_DIR: join(layout.cache, "bun"), UV_CACHE_DIR: join(layout.cache, "uv"), UV_SYSTEM_CERTS: "false" });
     expect(options.sandbox.filesystem.allowWrite).toEqual([layout.cache, ...USER_TEMP_WRITES]);
   });
 
