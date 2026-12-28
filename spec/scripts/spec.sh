@@ -48,8 +48,40 @@ cmd_verify() {
   return $red
 }
 
+# Scopes are repo-root-relative, so a path must be too before it is compared.
+# Prints the normalised path; exits 2 for what cannot be a file in this repo.
+# Relative paths count from the repo root; `..` segments are not resolved.
+normalise() {
+  local p=$1 d rest phys
+  while [[ $p == ./* ]]; do p=${p#./}; done
+  if [[ $p == /* ]]; then
+    [ -n "$root" ] || { echo "slice: $1 is absolute but this is not a git repo" >&2; return 2; }
+    # Walk up to the nearest existing directory: realpath and cd both fail on
+    # a file that is about to be created, and /tmp is /private/tmp on macOS.
+    d=$p; rest=
+    while [ ! -d "$d" ]; do rest=/${d##*/}$rest; d=${d%/*}; [ -n "$d" ] || d=/; done
+    phys=$(cd "$d" && pwd -P)
+    [ "$phys" = / ] && phys=
+    p=$phys$rest
+    case $p in
+      "$(cd "$root" && pwd -P)"/*) p=${p#"$(cd "$root" && pwd -P)"/} ;;
+      "$(cd "$root" && pwd -P)") p=. ;;
+      *) echo "slice: $1 is outside the repo root $root" >&2; return 2 ;;
+    esac
+  fi
+  if [ -z "$p" ] || [ "$p" = . ] || [ -d "$p" ]; then
+    echo "slice wants file paths, not a directory: $1" >&2; return 2
+  fi
+  printf '%s\n' "$p"
+}
+
 cmd_slice() {
-  local f id p g files
+  local f id p g files arg paths=()
+  for arg in "$@"; do
+    p=$(normalise "$arg") || exit 2
+    paths+=("$p")
+  done
+  set -- "${paths[@]}"
   files=$(entries)
   # A scope is a pattern, and an unquoted `$(scopes …)` would let the shell
   # expand it against the working tree first: `foo/**` would come back as the

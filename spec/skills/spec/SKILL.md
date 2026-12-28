@@ -166,3 +166,11 @@ but never blocks.
 given paths, each under a `## spec: <id>` heading — this is how a spec reaches a
 agent. Feed it the files a task will touch, paste the output into the brief.
 Empty output means nothing constrains those paths.
+
+Paths count from the repo root, whatever directory you run from. A leading `./`
+is dropped, and an absolute path inside the repo is made relative to the root, so
+all three spellings of one file give the same output. A path that does not exist
+yet is matched as written, since it may be the file the task is about to create.
+`..` segments are not resolved. Two inputs exit 2 with an explanation on stderr
+instead of printing nothing: an absolute path outside the repo root, and a
+directory — `slice` takes file paths, so list the files the task will touch.
