@@ -106,7 +106,7 @@ jq --slurpfile repros "$repros_file" '
         .
       else
         (.doc.contracts[$idx].test_cases // []) as $cases
-        | ([ $cases[] | select(.given == $rep.given) ] | first) as $dup
+        | ([ $cases[] | select(.given == $rep.given and .expect == $rep.expect) ] | first) as $dup
         | if $dup != null then
             .log += ["DUPLICATE \($rep.contract) \($dup.id)"]
           else
