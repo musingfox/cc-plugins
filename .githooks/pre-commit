@@ -10,6 +10,10 @@
 # of unpushed commits costs one bump per plugin, not one per commit, and --amend
 # or fixup! commits never bump twice.
 #
+# In a clone whose origin is a local directory with remote-tracking refs of its own
+# (a muster worker), "already pushed" means what that source repo has pushed to its
+# upstream, not what the source holds locally.
+#
 # Skips the bump when:
 #   - plugin.json version already differs from the last pushed one (manual or earlier bump)
 #   - Only plugin.json changed (no content changes)
@@ -21,7 +25,42 @@ fail() {
   exit 1
 }
 
-oldest=$(git rev-list HEAD --not --remotes 2>/dev/null | tail -1)
+# In a clone whose origin is a local directory (a muster worker), the source repo's
+# unpushed commits look pushed to --remotes. When that source has an upstream of its
+# own, take its refs/remotes tips as "pushed" instead. Prints the source's object dir,
+# then one tip per line; fails (so the caller keeps --remotes) in every other case.
+source_pushed_tips() {
+  url=$(git config --get remote.origin.url) || return 1
+  url=${url#file://}
+  [ -d "$url" ] || return 1
+  (
+    unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+    cd "$url" 2>/dev/null || exit 1
+    common=$(git rev-parse --git-common-dir 2>/dev/null) || exit 1
+    objects=$(cd "$common" 2>/dev/null && pwd) || exit 1
+    tips=$(git for-each-ref --format='%(objectname)' refs/remotes 2>/dev/null) || exit 1
+    [ -n "$tips" ] || exit 1
+    echo "$objects/objects"
+    echo "$tips"
+  )
+}
+
+# Objects of the source are borrowed through the alternates variable, never fetched.
+# If the borrowed read fails, the clone's own --remotes decides.
+oldest=
+if src=$(source_pushed_tips); then
+  src_objects=$(echo "$src" | head -1)
+  src_tips=$(echo "$src" | tail -n +2 | sort -u)
+  if rev=$(GIT_ALTERNATE_OBJECT_DIRECTORIES="$src_objects${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+      git rev-list HEAD --not $src_tips 2>/dev/null); then
+    oldest=$(echo "$rev" | tail -1)
+  else
+    src=
+  fi
+fi
+if [ -z "$src" ]; then
+  oldest=$(git rev-list HEAD --not --remotes 2>/dev/null | tail -1)
+fi
 if [ -z "$oldest" ]; then
   base=$(git rev-parse -q --verify HEAD) || base=$(git hash-object -t tree /dev/null)
 else

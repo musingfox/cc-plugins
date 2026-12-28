@@ -34,7 +34,10 @@ Claude Code uses `plugin.json` `version` to detect updates — **no bump → no 
 `.githooks/pre-commit` auto-bumps the patch version for every plugin whose content is
 in the commit, once per unpushed batch: it compares against the last pushed state, so a
 stack of commits before a push costs one bump per plugin, and `--amend` / `fixup!` never
-bump twice. The bump lands in the same commit, so one `git push` ships it.
+bump twice. The bump lands in the same commit, so one `git push` ships it. In a clone
+whose `origin` is a local directory that has its own `refs/remotes` (a muster worker's
+clone), "pushed" is judged by that source repo's `refs/remotes`, so the source's
+unpushed bump is not bumped again.
 
 Manual minor/major bump: edit `plugin.json` version and commit it — the hook skips any
 plugin whose version already differs from the pushed one.
