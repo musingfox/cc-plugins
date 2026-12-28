@@ -140,3 +140,15 @@ test('evalArgv refuses a bad vault or project', () => {
     expect(built).not.toHaveProperty('argv')
   }
 })
+
+const FENCED = '---\ntitle: t\nstatus: todo\n---\n# t\n\n## Acceptance Criteria\n- [ ] one\n```sh\n# a comment\n- [ ] in code\n```\n- [ ] two\n\n## Notes\n- first\n```sh\n# keep\necho hi\n```\n- second\n\n## Agent\nx\n'
+test('tickAc ticks a box after a code fence holding a # line', () => {
+  expect(tickAc(FENCED, 2, true)).toEqual({ text: FENCED.replace('- [ ] two', '- [x] two') })
+})
+test('appendNote appends after the fence, not inside it', () => {
+  expect(appendNote(FENCED, 'new')).toEqual({ text: FENCED.replace('- second\n', '- second\n- new\n') })
+})
+test('an unclosed fence does not hide a later ## Notes', () => {
+  const text = '# t\n\n```sh\nopen\n\n## Notes\n- a\n'
+  expect(appendNote(text, 'b')).toEqual({ text: '# t\n\n```sh\nopen\n\n## Notes\n- a\n- b\n' })
+})

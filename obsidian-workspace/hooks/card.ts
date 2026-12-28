@@ -1,4 +1,5 @@
 import type { ObwHeader, ObwRelations } from '../types/index.d.ts'
+import { fencedLines } from './mermaid.ts'
 import { unquote } from './yaml-scalar.ts'
 
 export type CardHeader = ObwHeader
@@ -18,14 +19,17 @@ export function headerOf(frontmatter: string): CardHeader {
 export const AC_HEADING = /^## acceptance criteria\s*$/i
 export const CHECKBOX =/^\s*[-*+] \[( |x|X)\](\s|$)/
 
-// The section runs to the next `#` or `##` heading; a `###` subheading stays inside it.
+// The section runs to the next `#` or `##` heading; a `###` subheading stays inside it. Lines in a code fence are never headings or boxes.
 export function acLabel(body: string): string | null {
   const lines = body.split('\n')
   const start = lines.findIndex((line) => AC_HEADING.test(line))
   if (start < 0) return null
+  const fenced = fencedLines(lines)
   let checked = 0
   let total = 0
-  for (const line of lines.slice(start + 1)) {
+  for (let at = start + 1; at < lines.length; at++) {
+    const line = lines[at]
+    if (fenced[at]) continue
     if (line.startsWith('# ') || line.startsWith('## ')) break
     const box = CHECKBOX.exec(line)
     if (!box) continue

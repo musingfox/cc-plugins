@@ -38,3 +38,8 @@ describe('relationsOf', () => {
   ]
   for (const [name, frontmatter, expected] of cases) test(`reads ${name}`, () => expect(relationsOf(frontmatter)).toEqual(expected))
 })
+
+const FENCED_AC = '## Acceptance Criteria\n- [ ] one\n```sh\n# a comment\n- [x] not a box\n```\n- [ ] two\n'
+test('a # line inside a code fence does not end the acceptance section', () => expect(acLabel(FENCED_AC)).toBe('AC 0/2'))
+test('an unclosed fence opens no block, so its later heading still ends the section', () =>
+  expect(acLabel('## Acceptance Criteria\n- [ ] one\n```sh\n## Notes\n- [x] n\n')).toBe('AC 0/1'))
