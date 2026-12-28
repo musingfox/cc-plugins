@@ -329,6 +329,41 @@ describe("CleanCommand", () => {
     expect(gitIn(repo, ["rev-parse", "refs/heads/muster/a1"])).toBe(left);
   });
 
+  // muster/NAME holds x, then merges a side line (y) with an extra file added in the merge commit; returns x, y.
+  function branchWithMergeCommit(name: string) {
+    const { p, baseSha } = makeBranchRun(name, { phase: "exited" }, true);
+    gitIn(p.worktree, ["reset", "-q", "--hard", baseSha]);
+    const x = fileCommit(p.worktree, "x.txt", "work x");
+    gitIn(p.worktree, ["switch", "-q", "-c", "side", baseSha]);
+    const y = fileCommit(p.worktree, "y.txt", "work y");
+    gitIn(p.worktree, ["switch", "-q", `muster/${name}`]);
+    gitIn(p.worktree, ["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    writeFileSync(join(p.worktree, "resolved.txt"), "added in the merge\n");
+    gitIn(p.worktree, ["add", "resolved.txt"]);
+    gitIn(p.worktree, ["commit", "-q", "-m", "merge side"]);
+    gitIn(repo, ["fetch", "-q", p.worktree, `+refs/heads/muster/${name}:refs/heads/muster/${name}`]);
+    return { x, y };
+  }
+
+  test("K5: a branch whose merge commit is not in the base is kept even when git cherry finds every other commit landed", () => {
+    const { x, y } = branchWithMergeCommit("a1");
+    gitIn(repo, ["cherry-pick", x, y]);
+    const tip = gitIn(repo, ["rev-parse", "refs/heads/muster/a1"]);
+    const r = cleanVerb("a1", env);
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout).toContain("kept branch muster/a1: 1 merge commit(s) not in main; git cherry cannot compare them");
+    expect(r.stdout).not.toContain("every commit is in main");
+    expect(gitIn(repo, ["rev-parse", "refs/heads/muster/a1"])).toBe(tip);
+  });
+
+  test("K5: a branch with a merge commit that landed by fast-forward is still deleted", () => {
+    branchWithMergeCommit("a1");
+    gitIn(repo, ["merge", "-q", "--ff-only", "muster/a1"]);
+    const r = cleanVerb("a1", env);
+    expect(r.stdout).toContain("deleted branch muster/a1");
+    expect(branchExists("muster/a1")).toBe(false);
+  });
+
   test("K5: a branch checked out in the repository is kept even when it has nothing to land", () => {
     makeBranchRun("a1", { phase: "exited" }, true);
     gitIn(repo, ["switch", "-q", "muster/a1"]);

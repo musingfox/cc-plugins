@@ -184,6 +184,16 @@ function settleBranch(repoRoot: string, name: string): Settled | undefined {
     const fate = [`kept branch ${short}: ${missing.length} commit(s) not in ${into}:`, ...missing.map((c) => `  ${c}`)].join("\n");
     return { tip: tip.stdout, landed: false, fate };
   }
+  // git cherry lists no merge commit, so one that is not in HEAD may carry work (a conflict resolution) it never compared.
+  const merges = git(repoRoot, ["rev-list", "--merges", `HEAD..${tip.stdout}`]);
+  if (!merges.ok) {
+    return { tip: tip.stdout, landed: null, fate: `kept branch ${short}: git rev-list --merges HEAD..${short} failed: ${merges.stderr}` };
+  }
+  const merged = merges.stdout.split("\n").filter((l) => l !== "");
+  if (merged.length > 0) {
+    const fate = `kept branch ${short}: ${merged.length} merge commit(s) not in ${into}; git cherry cannot compare them`;
+    return { tip: tip.stdout, landed: null, fate };
+  }
   const deleted = git(repoRoot, ["update-ref", "-d", branch, tip.stdout]);
   if (!deleted.ok) return { tip: tip.stdout, landed: null, fate: `kept branch ${short}: deleting it failed: ${deleted.stderr}` };
   const fate = `deleted branch ${short} (was ${tip.stdout}): every commit is in ${into}`;
