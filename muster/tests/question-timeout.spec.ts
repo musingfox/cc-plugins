@@ -50,6 +50,14 @@ describe("QuestionTimeout", () => {
     expect(() => questionTimeoutMs({ MUSTER_QUESTION_TIMEOUT_MS: "0" })).toThrow(UsageError);
   });
 
+  test("T2b: 2147483647 is accepted; larger values are refused naming the limit, not truncated", () => {
+    expect(questionTimeoutMs({ MUSTER_QUESTION_TIMEOUT_MS: "2147483647" })).toBe(2147483647);
+    for (const raw of ["2147483648", "1e10", "10000000000"]) {
+      expect(() => questionTimeoutMs({ MUSTER_QUESTION_TIMEOUT_MS: raw })).toThrow(UsageError);
+      expect(() => questionTimeoutMs({ MUSTER_QUESTION_TIMEOUT_MS: raw })).toThrow("at most 2147483647");
+    }
+  });
+
   test("T3: an answer that arrives within the limit resolves and leaves no timer behind", async () => {
     const spy = spyTerminate();
     const answer = new Promise<string>((resolve) => setTimeout(() => resolve("yes"), 100));

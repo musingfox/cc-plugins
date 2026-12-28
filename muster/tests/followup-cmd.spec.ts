@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRunDir, runPaths, writePhase, type RunPaths } from "../src/layout";
+import { createRunDir, runPaths, UsageError, writePhase, type RunPaths } from "../src/layout";
 import { followupVerb } from "../src/verbs/followup";
 
 let home: string;
@@ -60,5 +60,20 @@ describe("FollowUpCommand", () => {
     const r = await followupVerb("zz", "do X", env());
     expect(r.exitCode).toBe(1);
     expect(r.stderr).toContain("no such run");
+  });
+});
+
+describe("FollowUpQuestionTimeoutEnv", () => {
+  test("Q2: an out-of-range MUSTER_QUESTION_TIMEOUT_MS throws UsageError before the run is claimed", async () => {
+    const p = makeRun();
+    const saved = process.env.MUSTER_QUESTION_TIMEOUT_MS;
+    process.env.MUSTER_QUESTION_TIMEOUT_MS = "10000000000";
+    try {
+      await expect(followupVerb("a1", "do X", env())).rejects.toThrow(UsageError);
+      expect(readdirSync(p.runDir).sort()).toEqual(["meta.json", "phase.json"]);
+    } finally {
+      if (saved === undefined) delete process.env.MUSTER_QUESTION_TIMEOUT_MS;
+      else process.env.MUSTER_QUESTION_TIMEOUT_MS = saved;
+    }
   });
 });

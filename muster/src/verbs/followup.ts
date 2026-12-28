@@ -1,6 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Env, type RunPaths, readPhase, runPaths, writeAtomic, writePhase } from "../layout";
+import { questionTimeoutMs } from "../question-timeout";
 import { reaperStillRunning, settleAbandonedTurn } from "../reap";
 import { readClientSpec, resumeWorker, type WorkerOptions } from "../session";
 import { pidAlive } from "../status";
@@ -71,6 +72,8 @@ export async function followupVerb(
   env: Env,
   opts: WorkerOptions = {},
 ): Promise<VerbResult> {
+  // Checked before the run is touched: a bad value would otherwise surface only at the first question, to the worker.
+  questionTimeoutMs();
   const p = runPaths(name, env);
   if (!existsSync(p.meta)) return refuse(1, `no such run: ${name}`);
 
