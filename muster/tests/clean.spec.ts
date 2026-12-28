@@ -396,3 +396,129 @@ describe("CleanCommand", () => {
     expect(section).not.toContain("remove the run directory yourself");
   });
 });
+
+describe("CleanKeepsUnsavedWork", () => {
+  function fetchedRun(name: string) {
+    return makeBranchRun(name, { phase: "exited" }, true);
+  }
+
+  test("a modified tracked file in the clone is refused, named, and nothing is removed", () => {
+    const { p } = fetchedRun("u1");
+    fileCommit(p.worktree, "tracked.txt", "t");
+    gitIn(repo, ["fetch", "-q", p.worktree, "+refs/heads/muster/u1:refs/heads/muster/u1"]);
+    writeFileSync(join(p.worktree, "tracked.txt"), "changed\n");
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("tracked.txt");
+    expect(r.stderr).toContain("Collect");
+    expect(existsSync(p.runDir)).toBe(true);
+  });
+
+  test("a new untracked file in the clone is refused, named, and nothing is removed", () => {
+    const { p } = fetchedRun("u1");
+    writeFileSync(join(p.worktree, "brand-new.txt"), "x\n");
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.stderr).toContain("brand-new.txt");
+    expect(existsSync(p.runDir)).toBe(true);
+  });
+
+  test("more than 10 changed files are listed up to 10, the rest by count", () => {
+    const { p } = fetchedRun("u1");
+    for (let i = 0; i < 13; i++) writeFileSync(join(p.worktree, `f${String(i).padStart(2, "0")}.txt`), "x\n");
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.stderr).toContain("f09.txt");
+    expect(r.stderr).not.toContain("f10.txt");
+    expect(r.stderr).toContain("3 more");
+    expect(existsSync(p.runDir)).toBe(true);
+  });
+
+  test("a commit on another branch that is still checked out is refused with the sha", () => {
+    const { p } = fetchedRun("u1");
+    gitIn(p.worktree, ["switch", "-q", "-c", "side"]);
+    const sha = commit(p.worktree, "only in the clone");
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.stderr).toContain(sha);
+    expect(r.stderr).toContain("side");
+    expect(existsSync(p.runDir)).toBe(true);
+  });
+
+  test("a commit on another branch after switching back to muster/NAME is refused with the sha", () => {
+    const { p } = fetchedRun("u1");
+    gitIn(p.worktree, ["switch", "-q", "-c", "side"]);
+    const sha = commit(p.worktree, "only in the clone");
+    gitIn(p.worktree, ["switch", "-q", "muster/u1"]);
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.stderr).toContain(sha);
+    expect(r.stderr).toContain("side");
+    expect(r.stderr).toContain("fetch");
+    expect(existsSync(p.runDir)).toBe(true);
+  });
+
+  test("a detached HEAD on a commit only the clone has is refused with the sha", () => {
+    const { p } = fetchedRun("u1");
+    gitIn(p.worktree, ["switch", "-q", "--detach"]);
+    const sha = commit(p.worktree, "detached work");
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.stderr).toContain(sha);
+    expect(existsSync(p.runDir)).toBe(true);
+  });
+
+  test("a git command that fails is a refusal naming the command, not a clean read", () => {
+    const { p } = fetchedRun("u1");
+    writeFileSync(join(p.worktree, ".git", "index"), "garbage");
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.stderr).toContain("git status");
+    expect(existsSync(p.runDir)).toBe(true);
+  });
+
+  test("a clean, fetched run is still removed", () => {
+    const { p } = fetchedRun("u1");
+    const r = cleanVerb("u1", env);
+    expect(r.exitCode).toBe(0);
+    expect(existsSync(p.runDir)).toBe(false);
+  });
+
+  test("a clean run with a copied node_modules (excluded in the clone) is still removed", () => {
+    const { p } = fetchedRun("u1");
+    mkdirSync(join(p.worktree, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(p.worktree, "node_modules", "pkg", "index.js"), "x");
+    const exclude = git(p.worktree, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"]).stdout;
+    writeFileSync(exclude, "node_modules/\n");
+    expect(cleanVerb("u1", env).exitCode).toBe(0);
+    expect(existsSync(p.runDir)).toBe(false);
+  });
+
+  test("a clone made from --base of another ref, clean and fetched, is still removed", () => {
+    gitIn(repo, ["switch", "-q", "-c", "other"]);
+    const otherTip = commit(repo, "other work");
+    gitIn(repo, ["switch", "-q", "main"]);
+    const p = runPaths("u1", env);
+    createRunDir(p);
+    writeAtomic(p.meta, JSON.stringify({ baseSha: otherTip, repoRoot: repo }));
+    gitIn(home, ["clone", "-q", "-b", "other", repo, p.worktree]);
+    gitIn(p.worktree, ["switch", "-q", "-c", "muster/u1"]);
+    commit(p.worktree, "work");
+    gitIn(repo, ["fetch", "-q", p.worktree, "+refs/heads/muster/u1:refs/heads/muster/u1"]);
+    writePhase(p, { phase: "exited" });
+    const r = cleanVerb("u1", env);
+    expect(r.stderr).toBe("");
+    expect(r.exitCode).toBe(0);
+    expect(existsSync(p.runDir)).toBe(false);
+  });
+
+  test("a detached HEAD on a commit the repo already has is still removed", () => {
+    const { p, baseSha } = fetchedRun("u1");
+    gitIn(p.worktree, ["switch", "-q", "--detach", baseSha]);
+    const r = cleanVerb("u1", env);
+    expect(r.stderr).toBe("");
+    expect(r.exitCode).toBe(0);
+    expect(existsSync(p.runDir)).toBe(false);
+  });
+});
