@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export function git(cwd: string, args: string[]): string {
   const proc = Bun.spawnSync(["git", ...args], {
@@ -30,8 +30,20 @@ export function removeFixtures(): void {
 
 export function mkdirOutsideTemp(prefix: string): string {
   const parent = join(realpathSync(homedir()), ".cache");
-  mkdirSync(parent, { recursive: true });
-  const dir = mkdtempSync(join(parent, prefix));
+  let dir: string;
+  try {
+    mkdirSync(parent, { recursive: true });
+    dir = mkdtempSync(join(parent, prefix));
+  } catch (err) {
+    // A fenced worker cannot write ~/.cache; its BUN_INSTALL_CACHE_DIR is <RUNDIR>/cache/bun (launch.ts installCacheEnv),
+    // whose parent is writable and outside the temp roots.
+    const code = (err as NodeJS.ErrnoException).code;
+    const cache = process.env.BUN_INSTALL_CACHE_DIR;
+    if ((code !== "EPERM" && code !== "EACCES") || !cache) throw err;
+    const fallback = dirname(cache);
+    mkdirSync(fallback, { recursive: true });
+    dir = mkdtempSync(join(realpathSync(fallback), prefix));
+  }
   roots.add(dir);
   return dir;
 }
