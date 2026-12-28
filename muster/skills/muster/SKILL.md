@@ -107,6 +107,8 @@ The status line of a `done` run carries `head=<sha>`, the commit the branch poin
 
 If the state is `blocked` or `malformed`, read `REPORT.md` the same way before deciding what to do.
 
+`uncommitted=N` on the status line of a `done`, `blocked` or `malformed` run means the worker left N entries of `git status --porcelain` in `<RUNDIR>/worktree` uncommitted when the branch was fetched back (a whole untracked directory counts as one entry, so N is not a file count). The head does not hold that work, whatever `REPORT.md` says; look in the worktree before merging, or send a follow-up asking the worker to commit. The field is absent when the worktree is clean or git could not tell. The state is unchanged.
+
 If the state is `dead`, the `muster run` process is gone without finishing the run, or `phase.json` is missing, is not a JSON object, or holds a `phase` value muster does not recognise (all three show `reason=phase-unreadable`). Read `REPORT.md` if it exists. A turn whose `muster run` or `followup` process died still has its processes ended: the agent runs under a process of its own that outlives muster and then ends the agent and what the turn started, which can take some seconds after `dead` first shows. Until it has, the turn counts as still running: `watch` keeps waiting, and `followup` and `clean` refuse as they do for a turn in progress. The next `status`, `watch`, `stop`, `followup` or `clean` after it records what it found (`orphans=` under Wait). The branch holds at most what the last turn's end fetched back; later commits exist only in `<RUNDIR>/worktree`. Before Cleanup, fetch them into the repository with the same fetch muster runs, where `/abs/path/to/repo` is the `--repo` path (`repoRoot` in `<RUNDIR>/meta.json`):
 
 ```

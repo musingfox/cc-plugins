@@ -20,6 +20,8 @@ export interface StatusLine {
   report?: string;
   stop?: string;
   fetchError?: string;
+  // Entries of git status --porcelain left uncommitted in the clone when the branch was fetched back.
+  uncommitted?: number;
   head?: string;
   models?: string[];
   deps?: { copied: number; total: number };
@@ -95,12 +97,13 @@ function classify(runDir: string, name: string): StatusLine {
   if (report.kind !== "none" && phase?.fetched === true) {
     const fetchError = typeof phase.fetchError === "string" ? phase.fetchError : undefined;
     const head = typeof phase.head === "string" ? phase.head : undefined;
-    if (report.kind === "done") return { name, state: "done", report: reportPath, head, fetchError };
+    const uncommitted = typeof phase.uncommitted === "number" && phase.uncommitted > 0 ? phase.uncommitted : undefined;
+    if (report.kind === "done") return { name, state: "done", report: reportPath, head, uncommitted, fetchError };
     if (report.kind === "blocked") {
       const reason = report.body.trim().replace(/\s*\n\s*/g, " ");
-      return { name, state: "blocked", report: reportPath, reason, fetchError };
+      return { name, state: "blocked", report: reportPath, reason, uncommitted, fetchError };
     }
-    return { name, state: "malformed", fetchError };
+    return { name, state: "malformed", uncommitted, fetchError };
   }
 
   if (!phase) return { name, state: "dead", reason: "phase-unreadable" };
@@ -148,6 +151,7 @@ export function renderStatus(s: StatusLine): string {
   if (s.models?.length) parts.push(`models=${s.models.join(",")}`);
   if (s.deps) parts.push(`deps=${s.deps.copied}/${s.deps.total}`);
   if (s.reason) parts.push(`reason=${s.reason}`);
+  if (s.uncommitted) parts.push(`uncommitted=${s.uncommitted}`);
   if (s.fetchError) parts.push(`fetch-error=${s.fetchError.replace(/\s*\n\s*/g, " ")}`);
   if (s.session) parts.push(`session=${s.session}`);
   if (s.orphans) parts.push(`orphans=${s.orphans}`);
