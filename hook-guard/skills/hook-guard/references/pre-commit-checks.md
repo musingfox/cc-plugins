@@ -14,6 +14,7 @@ Source of truth for `.githooks/pre-commit`. Include only enabled checks.
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
+IFS=$'\n'  # split on newlines only: staged names may contain spaces
 
 # Hook Guard Pre-commit (generated)
 
@@ -26,14 +27,14 @@ ERRORS=0
 WARNINGS=0
 
 # --- Helpers ---
-staged_files() { git diff --cached --name-only --diff-filter=ACM; }
+staged_files() { git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR; }
 warn() { echo "  ⚠ $1"; WARNINGS=$((WARNINGS + 1)); }
 fail() { echo "  ✗ $1"; ERRORS=$((ERRORS + 1)); }
 pass() { echo "  ✓ $1"; }
 # grep wrapper for checks: rc 0 = match, 1 = no match; rc > 1 (grep error) is recorded as a failure
 # and sets the calling check's local `found` (bash dynamic scope) so it does not also report a pass.
 match() {
-  local rc=0
+  local rc=0 IFS=' '  # "$*" below joins on IFS's first char; keep the message on one line
   grep "$@" &>/dev/null || rc=$?
   if [ "$rc" -gt 1 ]; then fail "grep error (rc=$rc): grep $*"; found=1; fi
   return "$rc"

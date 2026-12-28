@@ -68,6 +68,6 @@ Remediation:
 3. **Diff** — parse existing pre-commit script; identify added / removed / changed tools or languages.
 4. **Present** — diff-style summary; ask to confirm.
 5. **Apply surgically**:
-   - `.githooks/pre-commit`: replace only changed check-function bodies (canonical in `references/pre-commit-checks.md`); insert/remove checks in correct section; preserve structure, config vars, helpers.
+   - `.githooks/pre-commit`: replace only changed check-function bodies (canonical in `references/pre-commit-checks.md`); insert/remove checks in correct section; preserve structure, config vars, helpers — except align the skeleton's `IFS=` line and the `staged_files` helper with the canonical text, so installed hooks pick up filename-handling fixes.
    - Preserve user overrides throughout.
 6. **Post-update** — summarize; suggest running Doctor.
