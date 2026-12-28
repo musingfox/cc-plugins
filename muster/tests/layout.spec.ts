@@ -79,5 +79,9 @@ describe("RunLayout", () => {
     expect(readPhase(p)).toEqual({ phase: "running", stopReason: "end_turn" });
     writeFileSync(p.phase, "{not json");
     expect(readPhase(p)).toBeUndefined();
+    for (const content of ["null", "[]", '"x"', "7"]) {
+      writeFileSync(p.phase, content);
+      expect(readPhase(p)).toBeUndefined();
+    }
   });
 });

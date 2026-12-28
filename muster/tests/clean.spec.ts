@@ -156,7 +156,8 @@ describe("CleanCommand", () => {
     rmSync(p.phase);
     const r = cleanVerb("a1", env);
     expect(r.exitCode).not.toBe(0);
-    expect(r.stderr).toContain("still running");
+    expect(r.stderr).toContain("phase.json is missing or unreadable, so it cannot be confirmed that the turn has ended");
+    expect(r.stderr).toContain(p.runDir);
     expect(existsSync(p.worktree)).toBe(true);
   });
 
@@ -165,9 +166,23 @@ describe("CleanCommand", () => {
     writeFileSync(p.phase, "{not json");
     const r = cleanVerb("a1", env);
     expect(r.exitCode).not.toBe(0);
-    expect(r.stderr).toContain("still running");
+    expect(r.stderr).toContain("phase.json is missing or unreadable, so it cannot be confirmed that the turn has ended");
+    expect(r.stderr).toContain(p.runDir);
     expect(existsSync(p.worktree)).toBe(true);
   });
+
+  for (const content of ["null", "[]", '"x"', "7"]) {
+    test(`K2: a run whose phase.json holds ${content} is refused without throwing and nothing is removed`, () => {
+      const p = makeRun("a1", { phase: "exited" });
+      writeFileSync(p.phase, content);
+      const r = cleanVerb("a1", env);
+      expect(r.exitCode).not.toBe(0);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("phase.json is missing or unreadable, so it cannot be confirmed that the turn has ended");
+      expect(r.stderr).toContain(p.runDir);
+      expect(existsSync(p.worktree)).toBe(true);
+    });
+  }
 
   test("K1: an exited run with no fetch recorded but the branch already in the repo is removed", () => {
     const { p, head, baseSha } = makeBranchRun("a1", { phase: "exited" }, true);
