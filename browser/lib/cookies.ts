@@ -23,6 +23,8 @@ function mainProfile(): string {
 type Row = { name: string; value: string; host: string; path: string; expiry: number;
   isSecure: number; isHttpOnly: number; sameSite: number };
 
+// Only first-party, non-container cookies (originAttributes = ''): a partitioned or
+// container copy of the same name would overwrite the login cookie.
 // Zen holds an exclusive lock on its cookie database, so read a copy and
 // delete it before exiting: it carries every session the user has.
 function readCookies(profile: string): Row[] {
@@ -33,7 +35,7 @@ function readCookies(profile: string): Row[] {
     }
     const db = new Database(join(dir, "cookies.sqlite"));
     const q = db.query<Row, [string, string]>(
-      "select name, value, host, path, expiry, isSecure, isHttpOnly, sameSite from moz_cookies where host = ? or host like ?");
+      "select name, value, host, path, expiry, isSecure, isHttpOnly, sameSite from moz_cookies where (host = ? or host like ?) and originAttributes = ''");
     const rows = domains.flatMap((d) => q.all(d, `%.${d}`));
     db.close();
     return rows;
