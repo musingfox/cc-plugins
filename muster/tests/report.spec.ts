@@ -106,6 +106,39 @@ describe("writeTurnReport", () => {
     });
   });
 
+  test("W6: BLOCKED followed by a separator and the reason on the first line becomes a bare BLOCKED line", () => {
+    inDir((p) => {
+      const cases: [string, string, string][] = [
+        ["BLOCKED — 只差提交\nmore", "只差提交", "BLOCKED\n只差提交\nmore"],
+        ["BLOCKED（只差提交）", "（只差提交）", "BLOCKED\n（只差提交）"],
+        ["\n\nBLOCKED:只差提交", "只差提交", "BLOCKED\n只差提交"],
+        ["BLOCKED，只差提交…", "只差提交…", "BLOCKED\n只差提交…"],
+        ["BLOCKED (need key)", "(need key)", "BLOCKED\n(need key)"],
+      ];
+      for (const [input, reason, written] of cases) {
+        writeTurnReport(p, input);
+        expect(readFileSync(p, "utf8")).toBe(written);
+        const r = readReport(p);
+        expect(r.kind).toBe("blocked");
+        expect(r.kind === "blocked" && r.body.split("\n")[0]).toBe(reason);
+      }
+    });
+  });
+
+  test("W7: DONE stays strict, and BLOCKED with only a space, or with nothing after the separator, stays malformed", () => {
+    inDir((p) => {
+      for (const [input, firstLine] of [
+        ["DONE, with one caveat: x", "DONE, with one caveat: x"],
+        ["BLOCKED by x", "BLOCKED by x"],
+        ["BLOCKED:\nreason below", "BLOCKED:"],
+        ["BLOCKED.\nreason below", "BLOCKED."],
+      ]) {
+        writeTurnReport(p, input);
+        expect(readReport(p)).toEqual({ kind: "malformed", firstLine });
+      }
+    });
+  });
+
   test("W3: a later turn's message replaces the report and leaves no other file", () => {
     inDir((p) => {
       writeTurnReport(p, "DONE\nfirst");
