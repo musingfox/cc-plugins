@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Appends one rating line to ~/.claude/usage-data/ratings.jsonl.
+// The session id defaults to $CLAUDE_CODE_SESSION_ID and must be a UUID.
 // Re-rating a session appends another line; the last line for a session wins.
 
 import fs from "node:fs";
@@ -12,7 +13,7 @@ const getArg = (name) => {
   return i === -1 ? undefined : args[i + 1];
 };
 
-const sessionId = getArg("session");
+const sessionId = getArg("session") ?? process.env.CLAUDE_CODE_SESSION_ID;
 const score = Number(getArg("score"));
 const reason = getArg("reason") || "";
 const suggestedArg = getArg("suggested");
@@ -20,8 +21,13 @@ const suggested = suggestedArg === undefined ? undefined : Number(suggestedArg);
 const projectPath = getArg("project") || process.cwd();
 
 const isScore = (n) => Number.isInteger(n) && n >= 1 && n <= 5;
-if (!sessionId || !isScore(score) || (suggested !== undefined && !isScore(suggested))) {
-  console.error("usage: rate.mjs --session <id> --score <1-5> [--suggested <1-5>] [--reason <text>] [--project <path>]");
+const isUuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s ?? "");
+if (!isScore(score) || (suggested !== undefined && !isScore(suggested))) {
+  console.error("usage: rate.mjs [--session <uuid>] --score <1-5> [--suggested <1-5>] [--reason <text>] [--project <path>]");
+  process.exit(1);
+}
+if (!isUuid(sessionId)) {
+  console.error(`refusing to write: session id ${JSON.stringify(sessionId ?? null)} is not a UUID (pass --session <uuid> or set CLAUDE_CODE_SESSION_ID)`);
   process.exit(1);
 }
 
