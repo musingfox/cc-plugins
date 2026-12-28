@@ -125,6 +125,18 @@ describe("WatchWaitsForTheRun", () => {
   });
 });
 
+describe("WatchCommand dead client", () => {
+  test("R3: a question left by a client whose pid has exited ends the watch on state=dead", async () => {
+    const p = makeRun();
+    writePhase(p, { phase: "running", pid: 999999 });
+    writeFileSync(p.question(1), JSON.stringify({ paths: [] }));
+    const w = watchInBackground("w1", 50);
+    const result = await w.done;
+    expect(result.exitCode).toBe(0);
+    expect(w.lines.at(-1)).toBe("w1 state=dead");
+  });
+});
+
 describe("WatchCommand argv", () => {
   test("R1: watchMain honours --interval-ms so a question written at 300 ms exits within 1 s", async () => {
     const p = makeRun();

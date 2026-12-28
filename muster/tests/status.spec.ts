@@ -126,6 +126,20 @@ describe("StatusReader", () => {
     expect(line(p)).toBe("a1 state=dead");
   });
 
+  test("R3: an unanswered question does not mask a client whose pid has exited", () => {
+    const p = makeRun();
+    writePhase(p, { phase: "running", pid: 999999 });
+    writeFileSync(p.question(1), JSON.stringify({ paths: ["src/a.ts"] }));
+    expect(line(p)).toBe("a1 state=dead");
+  });
+
+  test("R4: an unanswered question without a pid keeps state=question", () => {
+    const p = makeRun();
+    writePhase(p, { phase: "running" });
+    writeFileSync(p.question(1), JSON.stringify({ paths: [] }));
+    expect(line(p)).toBe("a1 state=question question=1");
+  });
+
   test("T8: exited phase with BLOCKED report reports models from the phase", () => {
     const p = makeRun();
     writePhase(p, { fetched: true, phase: "exited", pid: 999999, models: ["claude-haiku-5-5"] });
