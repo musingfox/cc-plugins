@@ -25,7 +25,8 @@ SERVER_SCRIPT="$SCRIPT_DIR/server.py"
 # to the generic markdown viewer.
 RECIPE=""
 if [ "$(head -n 1 "$INPUT_FILE")" = "---" ]; then
-    RECIPE=$(sed -n '/^---$/,/^---$/p' "$INPUT_FILE" 2>/dev/null \
+    # Only the leading block counts: line 2 up to the next ---. No closing --- = no frontmatter.
+    RECIPE=$(awk 'NR==1{next} /^---$/{found=1; exit} {buf=buf $0 "\n"} END{if(found) printf "%s", buf}' "$INPUT_FILE" 2>/dev/null \
         | sed -n 's/^viz:[[:space:]]*\(.*\)$/\1/p' \
         | head -n 1 \
         | tr -d '[:space:]"' \
