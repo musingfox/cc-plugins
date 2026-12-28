@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { createWorkerWorktree, fetchBranchBack, WorktreeError } from "../src/worktree";
 import { commitFile, git, makeRepo, removeFixtures } from "./support/repo";
 
@@ -128,6 +128,86 @@ describe("WorkerWorktree", () => {
     const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h5", worktreePath: freshPath() });
 
     expect(localHooksPath(result.worktree)).toBe(".githooks");
+  });
+
+  // A tracked hook directory whose pre-commit leaves "<who>" in .git/marker of the repository it runs in.
+  function commitHook(repo: string, who: string): void {
+    mkdirSync(join(repo, ".githooks"), { recursive: true });
+    writeFileSync(join(repo, ".githooks", "pre-commit"), `#!/bin/sh\necho ${who} > .git/marker\n`, { mode: 0o755 });
+    git(repo, ["add", ".githooks"]);
+    git(repo, ["commit", "-q", "-m", "hooks", "--no-verify"]);
+  }
+
+  function marker(clone: string): string {
+    return readFileSync(join(clone, ".git", "marker"), "utf8").trim();
+  }
+
+  test("H6: an absolute hooksPath at a tracked directory in the repo becomes relative, and the clone runs its own hook", () => {
+    const repo = makeRepo();
+    commitHook(repo, "main");
+    git(repo, ["config", "core.hooksPath", join(realpathSync(repo), ".githooks")]);
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h6", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(".githooks");
+    writeFileSync(join(result.worktree, ".githooks", "pre-commit"), "#!/bin/sh\necho clone > .git/marker\n");
+    commitFile(result.worktree, "work.txt", "done\n", "feat: work");
+    expect(marker(result.worktree)).toBe("clone");
+  });
+
+  test("H7: an absolute hooksPath at an untracked directory is copied as it is", () => {
+    const repo = makeRepo();
+    const hooks = join(realpathSync(repo), ".git", "hooks");
+    git(repo, ["config", "core.hooksPath", hooks]);
+    const outside = mkdtempSync(join(tmpdir(), "muster-hooks-"));
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h7", worktreePath: freshPath() });
+    expect(localHooksPath(result.worktree)).toBe(hooks);
+
+    git(repo, ["config", "core.hooksPath", outside]);
+    const second = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h7b", worktreePath: freshPath() });
+    expect(localHooksPath(second.worktree)).toBe(outside);
+  });
+
+  test("H8: from a linked worktree, an absolute hooksPath at a tracked directory of the main checkout becomes relative", () => {
+    const main = makeRepo();
+    commitHook(main, "main");
+    git(main, ["config", "core.hooksPath", join(realpathSync(main), ".githooks")]);
+    const linked = join(freshPath(), "linked");
+    git(main, ["worktree", "add", "-q", "-b", "linked", linked]);
+    const result = createWorkerWorktree({ repoRoot: linked, baseRef: "HEAD", name: "h8", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(".githooks");
+  });
+
+  test("H9: a ~/ hooksPath is expanded, then handled as an absolute one", () => {
+    const repo = makeRepo();
+    commitHook(repo, "main");
+    const underHome = relative(realpathSync(homedir()), join(realpathSync(repo), ".githooks"));
+    git(repo, ["config", "core.hooksPath", `~/${underHome}`]);
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h9", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(".githooks");
+  });
+
+  test("H10: a hooksPath written through a symlink to the repo is recognised", () => {
+    const repo = makeRepo();
+    commitHook(repo, "main");
+    const link = join(mkdtempSync(join(tmpdir(), "muster-link-")), "repo-link");
+    symlinkSync(repo, link);
+    git(repo, ["config", "core.hooksPath", join(link, ".githooks")]);
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: "HEAD", name: "h10", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(".githooks");
+  });
+
+  test("H11: an absolute hooksPath inside the repo but absent from baseSha is copied as it is", () => {
+    const repo = makeRepo();
+    commitHook(repo, "main");
+    const first = git(repo, ["rev-parse", "HEAD~1"]);
+    const hooks = join(realpathSync(repo), ".githooks");
+    git(repo, ["config", "core.hooksPath", hooks]);
+    const result = createWorkerWorktree({ repoRoot: repo, baseRef: first, name: "h11", worktreePath: freshPath() });
+
+    expect(localHooksPath(result.worktree)).toBe(hooks);
   });
 });
 
