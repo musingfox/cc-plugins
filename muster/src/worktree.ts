@@ -47,8 +47,10 @@ export function createWorkerWorktree(input: WorkerWorktreeInput): WorkerWorktree
     stdout: "pipe",
     stderr: "pipe",
   });
-  // A clone does not copy the source's local config; carry core.hooksPath over so the repository's hooks run on the worker's commits.
-  const hooksPath = cloned.exitCode === 0 ? git(repoRoot, ["config", "--local", "--get", "core.hooksPath"]) : undefined;
+  // A clone does not copy the source's config; carry core.hooksPath over so the repository's hooks run on the worker's commits.
+  // The worktree-level value wins; --worktree exits 128 when there are several worktrees and extensions.worktreeConfig is off, which counts as no value.
+  let hooksPath = cloned.exitCode === 0 ? git(repoRoot, ["config", "--worktree", "--get", "core.hooksPath"]) : undefined;
+  if (hooksPath && !hooksPath.ok) hooksPath = git(repoRoot, ["config", "--local", "--get", "core.hooksPath"]);
   const hooked = hooksPath?.ok ? git(worktreePath, ["config", "--local", "core.hooksPath", hooksPath.stdout]) : undefined;
   const switched =
     cloned.exitCode === 0 && (hooked === undefined || hooked.ok)
