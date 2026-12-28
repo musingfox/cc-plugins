@@ -13,6 +13,11 @@ SPEC_DIR=${SPEC_DIR:-docs/spec}
 
 field() { sed -n "s/^$2: *//p" "$1" | head -1; }
 
+# status with any trailing "  # comment" and trailing blanks removed.
+status_of() {
+  field "$1" status | sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//'
+}
+
 scopes() {
   awk '/^scope:/{s=1;next} /^[^ -]/{s=0} s && /^ *- /{sub(/^ *- */,"");gsub(/"/,"");print}' "$1"
 }
@@ -30,7 +35,7 @@ require_dir() {
 cmd_verify() {
   local red=0 debt=0 f id status verify
   for f in $(entries); do
-    id=$(field "$f" id); status=$(field "$f" status); verify=$(field "$f" verify)
+    id=$(field "$f" id); status=$(status_of "$f"); verify=$(field "$f" verify)
     if [ "$status" != accepted ]; then
       echo "SKIP  $id ($status)"
     elif [ "${verify%%:*}" = check ]; then
@@ -89,7 +94,7 @@ cmd_slice() {
   # matches nothing and the entry silently fails to reach the worker.
   set -f
   for f in $files; do
-    [ "$(field "$f" status)" = accepted ] || continue
+    [ "$(status_of "$f")" = accepted ] || continue
     id=$(field "$f" id)
     for p in "$@"; do
       for g in $(scopes "$f"); do
