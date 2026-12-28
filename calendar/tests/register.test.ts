@@ -8,15 +8,17 @@ function stringsIn(node: any): string[] {
   return [...(node.children ?? []), ...(node.props?.children ?? [])].flatMap(stringsIn)
 }
 
-// The band's rows that show: the empty Box the engine draws beneath the band takes none.
-function rowsOf(tree: any): any[] {
-  return (tree.props?.children ?? tree.children).filter(
-    (row: any) => !(row?.type === 'Box' && !(row.children ?? row.props?.children)?.length),
-  )
-}
-
 function childrenOf(node: any): any[] {
   return node.props?.children ?? node.children
+}
+
+// The band's rows that show. The engine wraps each plugin's tree in a column Box tagged with
+// its part and leaves an engine node where next(e) was; neither, nor an empty Box, takes a row.
+function rowsOf(node: any): any[] {
+  if (node?.type === 'engine') return []
+  if (node?.type === 'Box' && node.props?.flexDirection === 'column') return childrenOf(node).flatMap(rowsOf)
+  if (node?.type === 'Box' && !childrenOf(node)?.length) return []
+  return [node]
 }
 
 // An event row is a row Box: its text, then its buttons, two cells apart.
@@ -221,7 +223,7 @@ describe('fetching', () => {
       childrenOf(childrenOf(line)[0])
         .filter((span: any) => typeof span === 'object')
         .map((span: any) => [stringsIn(span).join(''), span.props.color ?? (span.props.dimColor ? 'dim' : '')])
-    const lines = tree.props?.children ?? tree.children
+    const lines = rowsOf(tree)
     expect(spans(lines[0])).toEqual([
       ['今天    ', '#5b9cf5'],
       ['Dentist', '#46a758'],
@@ -263,7 +265,7 @@ describe('fetching', () => {
             ...(node.type === 'Link' ? [[stringsIn(node).join(''), node.props.href]] : []),
             ...[...(node.children ?? []), ...(node.props?.children ?? [])].flatMap(links),
           ]
-    expect(links(childrenOf(tree)[2])).toEqual([
+    expect(links(rowsOf(tree)[2])).toEqual([
       ['[ 日曆 ]', 'https://calendar.google.com/calendar/r/day/2026/9/27'],
       ['[ 連結 ]', 'https://zoom.example.test/j/123'],
     ])

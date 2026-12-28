@@ -11,11 +11,14 @@ function stringsIn(node: any): string[] {
 const BENEATH = { type: 'Text', children: ['beneath'], part: { plugin: 'test' } }
 
 
-// The band's rows that show: the empty Box the engine draws beneath the band takes none.
-function rowsOf(tree: any): any[] {
-  return (tree.props?.children ?? tree.children).filter(
-    (row: any) => !(row?.type === 'Box' && !(row.children ?? row.props?.children)?.length),
-  )
+// The band's rows that show. The engine wraps each plugin's tree in a column Box tagged with
+// its part and leaves an engine node where next(e) was; neither, nor an empty Box, takes a row.
+function rowsOf(node: any): any[] {
+  const children = node?.props?.children ?? node?.children
+  if (node?.type === 'engine') return []
+  if (node?.type === 'Box' && node.props?.flexDirection === 'column') return children.flatMap(rowsOf)
+  if (node?.type === 'Box' && !children?.length) return []
+  return [node]
 }
 
 function linesOf(tree: any): string[] {
