@@ -102,18 +102,24 @@ start_viz_server() {
     local bind_host="$1"
     local base_port="${VIZ_PORT:-18090}"
     local p chosen=""
-    # Pick a port: prefer one already running a healthy viz server, else the
-    # first free port from base_port upward (try 5 candidates, then bail and
-    # let the caller fall back to file://). Avoids silently dropping to file://
-    # when 18090 is held by another process.
+    # Pick a port: scan all candidates for a healthy viz server first (a free
+    # lower port must not shadow a live server on a higher one), else take the
+    # first free port from base_port upward (5 candidates, then bail and let the
+    # caller fall back to file://). Only a /api/health reply naming service "viz"
+    # counts as healthy, so another service on the same range is not adopted.
     for p in $(seq "$base_port" $((base_port + 4))); do
-        if curl -sf "http://127.0.0.1:${p}/api/health" >/dev/null 2>&1; then
-            chosen="$p"; break
-        fi
-        if ! lsof -i :"$p" -sTCP:LISTEN &>/dev/null; then
+        if curl -sf "http://127.0.0.1:${p}/api/health" 2>/dev/null \
+            | grep -Eq '"service"[[:space:]]*:[[:space:]]*"viz"'; then
             chosen="$p"; break
         fi
     done
+    if [ -z "$chosen" ]; then
+        for p in $(seq "$base_port" $((base_port + 4))); do
+            if ! lsof -i :"$p" -sTCP:LISTEN &>/dev/null; then
+                chosen="$p"; break
+            fi
+        done
+    fi
     [ -z "$chosen" ] && return 1
     VIZ_PORT="$chosen"; export VIZ_PORT
     # Already healthy on the chosen port? Nothing to start — unless SSH needs every
@@ -124,12 +130,6 @@ start_viz_server() {
         fi
         kill "$(listener_pid "$VIZ_PORT")" 2>/dev/null || true
         sleep 0.2
-    fi
-    # Stale viz pid from a previous run? Kill it before re-binding.
-    if [ -f /tmp/viz/.server.pid ]; then
-        kill "$(cat /tmp/viz/.server.pid)" 2>/dev/null || true
-        sleep 0.2
-        rm -f /tmp/viz/.server.pid
     fi
     if [ -f "$SERVER_SCRIPT" ]; then
         nohup python3 "$SERVER_SCRIPT" "$bind_host" >/tmp/viz/.server.log 2>&1 &
@@ -142,7 +142,6 @@ start_viz_server() {
         # If fallback server is running, /api/health 404s but the port is up
         if curl -sf "http://127.0.0.1:${VIZ_PORT}/api/health" >/dev/null 2>&1 \
             || lsof -i :"$VIZ_PORT" -sTCP:LISTEN &>/dev/null; then
-            listener_pid "$VIZ_PORT" > /tmp/viz/.server.pid
             return 0
         fi
     done
