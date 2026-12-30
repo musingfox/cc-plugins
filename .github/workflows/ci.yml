@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # obsidian-workspace/tests/dashboard-diff.test.sh reads earlier template versions from git history.
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      # tests/run.sh installs nothing; viz's tests import its devDependency marked.
+      - name: Install bun dependencies
+        run: |
+          for lock in $(git ls-files '*bun.lock'); do
+            (cd "${lock%/*}" && bun install --frozen-lockfile)
+          done
+
+      # The claude class runs `claude plugin test`, and obsidian-workspace's shell tests run
+      # `claude plugin validate`; neither needs a login.
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash -s 2.1.358
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # obsidian-workspace/tests/dashboard-diff.test.sh runs its script with `uv run --with pyyaml`.
+      - name: Install uv
+        run: command -v uv || pipx install uv
+
+      # Evals, muster/e2e and *.e2e.ts need a Claude login or a browser; run.sh lists them as SKIP.
+      # muster/bun is skipped: it needs macOS. Its specs drive /usr/bin/sandbox-exec
+      # (followup-turn.spec.ts O2, O3, O5), clonefile from /usr/lib/libSystem.B.dylib
+      # (clonefile.spec.ts T1) and the reaper's libSystem symbols (reap.spec.ts U11) unguarded.
+      - name: Test
+        run: bash tests/run.sh --skip muster/bun

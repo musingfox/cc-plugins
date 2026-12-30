@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # One command for every test in the repo.
 #
-#     bash tests/run.sh [plugin|root ...]
+#     bash tests/run.sh [--skip plugin/class ...] [plugin|root ...]
 #
 # No arguments runs everything; names run only those. `root` is the repo-level
-# tests/*.test.sh, which belong to no plugin. Runs strictly one after another (mermaid-inline
-# fails under parallel load), prints a summary row per plugin and class, and exits non-zero
-# if any row is FAIL or a name is unknown. Written for bash 3.2.
+# tests/*.test.sh, which belong to no plugin. `--skip plugin/class` (repeatable; class is
+# bun, claude or shell) leaves that one class out and lists it as SKIP, for a host that
+# cannot run it (CI on Linux skips muster/bun, which needs macOS). Runs strictly one after
+# another (mermaid-inline fails under parallel load), prints a summary row per plugin and
+# class, and exits non-zero if any row is FAIL or a name is unknown. Written for bash 3.2.
 #
 # What runs is derived from the file layout, never from a list of plugin names. A plugin
 # is a top-level directory with a .claude-plugin/. Under it (node_modules excluded):
@@ -33,12 +35,21 @@ cd "$ROOT" || exit 2
 
 ROWS=""      # one "plugin<TAB>class<TAB>result<TAB>seconds<TAB>note" per line
 FAILED=0
+SKIPS=" "    # " plugin/class " for each --skip
 
 add_row() { # plugin class result seconds note
   ROWS="$ROWS$1	$2	$3	$4	$5
 "
   [ "$3" = FAIL ] && FAILED=$((FAILED + 1))
   return 0
+}
+
+# True, after adding a SKIP row, when --skip named this plugin/class.
+skipped() { # plugin class
+  case "$SKIPS" in
+    *" $1/$2 "*) add_row "$1" "$2" SKIP 0 "--skip $1/$2"; return 0 ;;
+  esac
+  return 1
 }
 
 # run_class plugin class note -- command...   (command runs in the current directory)
@@ -138,7 +149,7 @@ run_plugin() { # name
 
   if [ "$p" = root ]; then
     if ls tests/*.test.sh >/dev/null 2>&1; then
-      run_class root shell "" -- shell_tests tests root
+      skipped root shell || run_class root shell "" -- shell_tests tests root
       ran=1
     fi
     [ "$ran" -eq 1 ] || add_row root none SKIP 0 "no tests found"
@@ -158,7 +169,9 @@ EOF
 
   if [ "${#bun_files[@]}" -gt 0 ]; then
     ran=1
-    if command -v bun >/dev/null 2>&1; then
+    if skipped "$p" bun; then
+      :
+    elif command -v bun >/dev/null 2>&1; then
       run_class "$p" bun "${#bun_files[@]} files" -- bun_class "$p" "${bun_files[@]}"
     else
       add_row "$p" bun FAIL 0 "bun not found on PATH"
@@ -167,7 +180,9 @@ EOF
 
   if [ "$claude_n" -gt 0 ]; then
     ran=1
-    if command -v claude >/dev/null 2>&1; then
+    if skipped "$p" claude; then
+      :
+    elif command -v claude >/dev/null 2>&1; then
       run_class "$p" claude "$claude_n files" -- claude plugin test "$p"
     else
       add_row "$p" claude FAIL 0 "claude not found on PATH"
@@ -177,7 +192,7 @@ EOF
   if ls "$p"/tests/*.test.sh >/dev/null 2>&1; then
     ran=1
     if [ -f "$p/tests/run.sh" ]; then note="via $p/tests/run.sh"; else note=""; fi
-    run_class "$p" shell "$note" -- shell_tests "$p/tests" "$p"
+    skipped "$p" shell || run_class "$p" shell "$note" -- shell_tests "$p/tests" "$p"
   fi
 
   if [ -d "$p/e2e" ]; then
@@ -215,6 +230,27 @@ case "${1:-}" in
 esac
 
 KNOWN="$(list_plugins)"
+names=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --skip | --skip=*)
+      if [ "$1" = --skip ]; then skip="${2:-}"; shift; else skip="${1#--skip=}"; fi
+      case "$skip" in
+        */bun | */claude | */shell) ;;
+        *) echo "run.sh: --skip takes plugin/class with class bun, claude or shell, not '$skip'" >&2; exit 2 ;;
+      esac
+      if [ "${skip%/*}" != root ] && ! printf '%s\n' "$KNOWN" | grep -qx -- "${skip%/*}"; then
+        echo "run.sh: --skip names unknown plugin '${skip%/*}'; known: root $(echo $KNOWN)" >&2
+        exit 2
+      fi
+      SKIPS="$SKIPS$skip "
+      ;;
+    *) names="$names $1" ;;
+  esac
+  shift
+done
+set -- $names
+
 EXPLICIT=0
 SELECTED=""
 if [ "$#" -gt 0 ]; then
